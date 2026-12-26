@@ -122,14 +122,14 @@
     }
     return oggi;
   }
-  const VUOTE = /\b(ho|abbiamo|hanno|ha|appena|ora|adesso|scalato|scalati|scalata|addebitato|addebitati|addebitata|prelevato|tolto|tolti|sul|su|sulla|conto|carta|nel|speso|spesi|pagato|pagata|comprato|comprata|preso|presa|oggi|ieri|l'altro|stamattina|stasera|sera|mattina|pomeriggio|euro|circa|e|ed|per|di|al|allo|alla|a|in|un|una|uno|il|lo|la|le|i|gli|del|della|dei|poi|anche|da|dal|mi|sono|costato|costata|registra|segna|aggiungi|spesa|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\b/g;
+  const VUOTE = /\b(gia|ho|abbiamo|hanno|ha|appena|ora|adesso|scalato|scalati|scalata|addebitato|addebitati|addebitata|prelevato|tolto|tolti|sul|su|sulla|conto|carta|nel|speso|spesi|pagato|pagata|comprato|comprata|preso|presa|oggi|ieri|l'altro|stamattina|stasera|sera|mattina|pomeriggio|euro|circa|e|ed|per|di|al|allo|alla|a|in|un|una|uno|il|lo|la|le|i|gli|del|della|dei|poi|anche|da|dal|mi|sono|costato|costata|registra|segna|aggiungi|spesa|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\b/g;
   const nucleo = s => norm(s).replace(VUOTE, ' ').replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
   function nota(s) {
     let t = s.replace(/^[\s,.;:]+|[\s,.;:]+$/g, '');
-    const togli = /^(oggi|ieri sera|ieri mattina|ieri|stamattina|stasera|l'altro ieri|mi hanno|mi ha|mi|appena|scalato|scalati|addebitato|addebitati|prelevato|dal conto|sul conto|sulla carta|l'abbonamento (?:di|a|su|per|al|del|della)|abbonamento (?:di|a|su|per|al|del|della)|di|su|ho|abbiamo|speso|pagato|comprato|preso|registra|segna|aggiungi|una spesa|e|ed|poi|anche|per|di|al|allo|alla|in|un|una|il|lo|la|le|i|gli|dal|dalla|del|dello|della|dei|degli|delle|con|,)\s+/i;
+    const togli = /^(gia|oggi|ieri sera|ieri mattina|ieri|stamattina|stasera|l'altro ieri|mi hanno|mi ha|mi|appena|scalato|scalati|addebitato|addebitati|prelevato|dal conto|sul conto|sulla carta|l'abbonamento (?:di|a|su|per|al|del|della)|abbonamento (?:di|a|su|per|al|del|della)|di|su|ho|abbiamo|speso|pagato|comprato|preso|registra|segna|aggiungi|una spesa|e|ed|poi|anche|per|di|al|allo|alla|in|un|una|il|lo|la|le|i|gli|dal|dalla|del|dello|della|dei|degli|delle|con|,)\s+/i;
     let p; do { p = t; t = t.replace(togli, ''); } while (p !== t);
     t = t.replace(/\s+(e|ed|per|di|a|al|alla|in|ho|speso|pagato|poi|mi hanno|mi hanno scalato|scalato|,)$/i, '').replace(/^[\s,.;:]+|[\s,.;:]+$/g, '');
-    return t ? t[0].toUpperCase() + t.slice(1, 80) : '';
+    if (/^(oggi|ieri|gia|spesa)$/i.test(t)) return ''; return t ? t[0].toUpperCase() + t.slice(1, 80) : '';
   }
 
   const ENTRATA = /\b(incassat\w*|stipendio|entrat[aeio]|ricevut\w*|provvigion\w*|guadagnat\w*|mi hanno pagato|bonificat\w*|bonifico da|accreditat\w*|rimborso)\b/;
@@ -152,7 +152,7 @@
   /* "il mio saldo e 1638,89 e nel pac ci sono 11591,56": la cifra vera di adesso, non un movimento */
   function frasiSaldi(s) {
     if (/\b(scalat|tolt|tolg|addebit|pagat|pago|spes[oi]|incassat|entrat[aeio]|ricevut|mess[oiae]|mett|vers|pres[oi]|prend|prelev|spost|accanton|comprat|vorrei)/.test(s)) return null;
-    const conto = /\bsaldo\b|\b(?:sul|nel) (?:mio )?conto\b/, c_e = /\b(?:ci sono|c'e|ce|ho|abbiamo|e|risulta(?:no)?|vale|sta(?:nno)?|aggiorn\w*|corregg\w*|allinea\w*|adesso|ora)\b/;
+    const conto = /\bsaldo\b|\b(?:sul|nel) (?:mio )?conto\b/, c_e = /\b(?:ci sono|c'e|ce|ho|abbiamo|e|risulta(?:no)?|vale|sta(?:nno)?|aggiorn\w*|corregg\w*|allinea\w*|cambia|modifica|porta|metti|adesso|ora)\b/;
     if (!c_e.test(s) || !(conto.test(s) || fondoDi(s))) return null;
     const imp = trovaImporti(s, true); if (!imp.length) return null;
     const tagli = dividi(s, imp), azioni = imp.map((x, i) => { const t = s.slice(tagli[i], tagli[i + 1]), f = fondoDi(t); return f ? { t: 'rettf', f, vero: x.c } : conto.test(t) ? { t: 'rett', vero: x.c } : null; });
@@ -173,6 +173,40 @@
     return azioni.some(a => a.f) ? { sicuro: azioni.every(a => !a.dubbio), azioni, delMese: /questo mese/.test(s) } : null;
   }
 
+  /* "cambia la pizza a 15 euro", "elimina la benzina di ieri", "ho sbagliato, erano 12 euro": corregge una voce gia scritta */
+  function correzione(s, oggi) {
+    const imp = trovaImporti(s, true);
+    const via = /^(?:no,? |ok,? )?(?:per favore )?(?:elimina|cancella|rimuovi|annulla)\b/.test(s) || (/^(?:togli|leva)\b/.test(s) && !imp.length);
+    const muta = /^(?:no,? |ok,? )?(?:correggi|modifica|cambia|sposta)\b|\bho sbagliato\b|\bmi sono sbagliat[oa]\b|\bnon (?:era|erano)\b|\b(?:era|erano|costava)\b.*\bnon \d/.test(s);
+    const giaC = !imp.length && (GIA.test(s) || /^(?:metti|segna)\b.*\b(?:tra (?:le|gli|i)|in categoria|come)\b/.test(s));
+    if (!via && !muta && !giaC) return null;
+    const pv = /spese? previst|totale previsto/.test(s); if (muta && pv && imp.length) return { op: 'previste', c: imp[imp.length - 1].c };
+    if (imp.length && !via && (fondoDi(s) || /\bsaldo\b/.test(s)) && !GIA.test(s)) return null;      // cifra di un barattolo o del conto
+    const o = { op: via ? 'elimina' : 'cambia', ultima: /\bultim[ao]\b/.test(s), tipo: /\bentrat[ae]\b|\bincass[oi]\b|\bstipendio\b/.test(s) ? 'entrata' : /\bspes[ae]\b/.test(s) ? 'spesa' : null };
+    let t = s; if (GIA.test(s)) { o.gia = true; t = t.replace(GIA, ' '); }
+    if (!via) {
+      const m = t.match(/\b(?:in categoria|nella categoria|categoria|tra (?:le|gli|i|la)|fra (?:le|gli|i|la)|come)\s+([a-z' ]+)$/);
+      if (m) { const x = m[1].trim(), c = CATEGORIE.find(c => norm(c.nome).split(/[^a-z]+/).some(w => w.length > 3 && x.includes(w.slice(0, Math.max(4, w.length - 2)))) || x === c.id); o.k = c ? c.id : categoria(x); t = t.slice(0, m.index); }
+    }
+    const G = "(l'altro ieri|ieri|oggi|" + GIORNI.join('|') + ')', nd = !via && t.match(new RegExp('\\b(?:a|al|alla|era di|erano di|era|di data)\\s+' + G + '\\b'));
+    if (nd) { o.d = dataDa(nd[1], oggi); t = t.replace(nd[0], ' '); }
+    else if (new RegExp('\\b' + G + '\\b').test(t)) o.del = dataDa(t, oggi);
+    if (via) { if (imp.length) o.cerco = imp[0].c; }
+    else if (imp.length) { const buoni = imp.filter(x => !/\b(?:da|non|non era|non erano|invece (?:di|che))\s*$/.test(s.slice(0, x.a))); o.c = (buoni.length ? buoni : imp).pop().c; }
+    o.parole = t.replace(new RegExp(G, 'g'), ' ').replace(/\b(?:e' )?(elimina|cancella|rimuovi|annulla|togli|leva|correggi|modifica|cambia|sposta|metti|segna|ho|sbagliato|sbagliata|mi|sono|per|favore|no|ok|non|ma|era|erano|costava|invece|che|spes[ae]|entrat[ae]|incass[oi]|voce|importo|prezzo|cifra|data|giorno|categoria|ultim[ao]|fatt[ao]|registrat[ao]|quell[ao]|quest[ao]|euro|cent\w*|il|lo|la|le|i|gli|l|un|una|di|da|del|della|dello|dei|delle|a|ad|al|alla|allo|in|con|e|ed|e'|su|sul|sulla|stat[ao])\b/g, ' ').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(w => w.length > 2);
+    return o;
+  }
+  /* La voce di cui parla la correzione: la piu somigliante e, a parita, la piu recente */
+  function trovaVoce(st, o) {
+    const l = st.items.filter(i => (o.tipo ? i.t === o.tipo : ['spesa', 'entrata', 'fondo'].includes(i.t)) && (!o.del || i.d === o.del) && (!o.cerco || Math.abs(i.c) === o.cerco));
+    const rad = w => w.length > 4 ? w.slice(0, -1) : w, voto = i => { const n = norm(i.n), a = norm((i.t === 'spesa' && catById[i.k] ? catById[i.k].nome : '') + ' ' + (i.det || '')); return o.parole.reduce((t, w) => t + (n.includes(rad(w)) ? 3 : a.includes(rad(w)) ? 1 : 0), 0); };
+    const v = l.map(i => ({ i, p: o.parole.length ? voto(i) : 1 })).filter(x => x.p > 0);
+    const rec = (a, b) => o.ultima || !o.parole.length ? (b.i.at || 0) - (a.i.at || 0) : b.p - a.p || b.i.d.localeCompare(a.i.d) || (b.i.at || 0) - (a.i.at || 0);
+    return v.length ? v.sort(rec)[0].i : null;
+  }
+  // "gia tolti dal saldo": la spesa va in archivio, il saldo non si tocca
+  const GIA = /,?\s*\b(?:(?:che|ma|e|pero|l'|li|le|la|lo|sono|era|erano|e'|ho|hai|stat[aeio]|quest[aeio])\s+)*gia (?:stat[aeio] )?(?:(?:scalat|tolt|detratt|levat|sottratt)[aeio]\b(?=\s*(?:$|[,.;]|dal|dai|nel|da quest))(?:\s+(?:dal|nel|dai|da quest[oi])\s*(?:mio )?(?:saldo|conto|soldi)?)?|(?:compres|inclus|contat|conteggiat|calcolat|considerat)[aeio]\b(?:\s+(?:nel|dal)\s*(?:mio )?(?:saldo|conto)?)?)/;
+
   /* Capisce una frase. sicuro=false: meglio farla leggere all'AI, se c'è. */
   function interpreta(frase, oggi) {
     const r = leggi(frase, oggi), mappa = {};
@@ -183,7 +217,9 @@
     return r;
   }
   function leggi(frase, oggi) {
-    const s = paroleInCifre(norm(frase));
+    let s = paroleInCifre(norm(frase)).trim(); const corr = correzione(s, oggi); if (corr) return { sicuro: true, azioni: [], corr };
+    const pv = /^(?:le )?spese previste\b|^prevedo di spendere\b/.test(s) && trovaImporti(s, true); if (pv && pv.length === 1) return { sicuro: true, azioni: [], corr: { op: 'previste', c: pv[0].c } };
+    if (GIA.test(s)) { const r = leggi(s.replace(GIA, ' ').replace(/\s+/g, ' ').trim(), oggi); r.azioni.forEach(a => { if (a.t !== 'quota' && a.vero == null) a.gia = true; }); return r; }
     const imp = trovaImporti(s);
     const domanda = /\?|^(quanto|quanti|quante|come|cosa|posso|perche|dove|quando|dimmi|aiutami|sto andando)\b/.test(s.trim());
     const voglia = /(vorrei|voglio|sto per|ho voglia|mi viene voglia|stavo per|sono tentat\w)\s+(di\s+)?(compr|prend|acquist|ordin)/.test(s);
@@ -194,7 +230,7 @@
     if (domanda) return { sicuro: false, azioni: [], domanda };
     const d = dataDa(s, oggi), fr = frasiSaldi(s) || frasiFondi(s, d); if (fr) return fr;
     if (!imp.length) return { sicuro: false, azioni: [], domanda };
-    if (ENTRATA.test(s) && imp.length === 1) return { sicuro: true, azioni: [entrataDa(s, imp[0].c, d)] };
+    if ((ENTRATA.test(s) || /\baggiung\w*\b.*\b(?:al|sul) (?:mio )?(?:saldo|conto)\b/.test(s)) && imp.length === 1) return { sicuro: true, azioni: [entrataDa(s, imp[0].c, d)] };
     // a chi appartiene il testo: prima dell'importo ("colazione 3 euro") o dopo ("3 euro di colazione")
     const prima = nucleo(s.slice(0, imp[0].a)).length > 0;
     const azioni = imp.map((x, i) => {
@@ -221,6 +257,18 @@
   const giaPagate = cfg => cfg.partenza.gia ?? Math.max(0, (cfg.fisse || 0) - cfg.partenza.fisse);   // prima di iniziare a usare Tasca
   const viva = i => i.t === 'spesa' && !fissa(i);                          // spesa di tutti i giorni
   const SEGNO = { entrata: 1, spesa: -1, fondo: -1, rett: 1 };
+
+  /* ---------- il saldo ----------
+     Quando la persona scrive il saldo vero (rett con v) quella cifra e' il nuovo punto fermo: tutto cio' che era gia' scritto
+     e' compreso, e solo quello che si registra dopo la fa salire o scendere. Lo stesso vale per i barattoli (rettf con v). */
+  const dopoDi = (i, a) => i.at && a.at ? i.at > a.at : i.d > a.d;
+  const fermo = l => l.filter(i => i.v != null).sort((a, b) => (b.at || 0) - (a.at || 0) || b.d.localeCompare(a.d))[0];
+  const puntoFermo = (st, d) => fermo(st.items.filter(i => i.t === 'rett' && (!d || i.d <= d)));
+  const nelSaldo = (st, i) => { const A = puntoFermo(st); return !!i.gia || i.d < st.cfg.partenza.d || !!(A && !dopoDi(i, A)); };
+  function soldi(st, d) {
+    const P = st.cfg.partenza, A = puntoFermo(st, d);
+    return st.items.reduce((t, i) => SEGNO[i.t] && i.v == null && !i.gia && i.d >= P.d && i.d <= d && (!A || dopoDi(i, A)) ? t + SEGNO[i.t] * i.c : t, A ? A.v : P.cassa);
+  }
 
   /* ---------- fino a quando devono bastare i soldi ----------
      cfg.incassi = giorni del mese in cui arrivano i soldi; cfg.fino = { a, dal } se la persona sceglie una data a mano. */
@@ -252,7 +300,7 @@
   function stato(st, d, prima) {
     const { cfg } = st, P = cfg.partenza, ym = d.slice(0, 7), H = finoA(st, d), mIni = P.d.slice(0, 7);
     const val = st.items.filter(i => SEGNO[i.t] && i.d >= P.d && (i.d < d || (i.d === d && !(prima && viva(i)))));
-    const cassa = P.cassa + val.reduce((t, i) => t + SEGNO[i.t] * i.c, 0);
+    const cassa = soldi(st, d) + (prima ? somma(st.items.filter(i => i.d === d && viva(i))) : 0);
     const di = m => val.filter(i => i.d.slice(0, 7) === m), mio = di(ym), elenco = st.items.filter(i => i.t === 'fissa');
     const pagataIn = (v, m) => di(m).some(i => i.r === v.id) || (m === mIni && v.g < +P.d.slice(8));
     const voci = elenco.map(v => ({ ...v, pagata: pagataIn(v, ym) }));
@@ -312,7 +360,10 @@
     return { si: true, n: prima + 1, tol, perche: tol === 0 ? `${nome}: nel tuo budget non è prevista. Se era giusta, tocca e dimmelo.` : `${nome}: è la ${prima + 1}ª della settimana, ne avevi previste ${tol}.` };
   }
 
-  function saldoFondo(st, f) { return (f.ini || 0) + somma(st.items.filter(i => (i.t === 'fondo' || i.t === 'rettf') && i.f === f.id)); }
+  function saldoFondo(st, f) {
+    const l = st.items.filter(i => (i.t === 'fondo' || i.t === 'rettf') && i.f === f.id), A = fermo(l);
+    return (A ? A.v : f.ini || 0) + somma(l.filter(i => i.v == null && (!A || dopoDi(i, A))));
+  }
 
   /* Giorno buono: hai registrato qualcosa (o "zero spese") e sei rimasto nella quota di quel giorno. */
   function giornoBuono(st, d) {
@@ -373,5 +424,5 @@
       quando: [...voglie.map(v => v.fino), ...(pr ? pr.quando : [])].filter(x => x > ora).sort((a, b) => a - b) };
   }
 
-  root.Tasca = { quotaMese, daAggiornare, premio, avvisi, prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
+  root.Tasca = { nelSaldo, trovaVoce, puntoFermo, quotaMese, daAggiornare, premio, avvisi, prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
