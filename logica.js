@@ -84,16 +84,18 @@
     const n = Math.round(parseFloat(s) * 100);
     return isFinite(n) ? n : 0;
   };
-  function trovaImporti(s) {
+  function trovaImporti(s, largo) {
     const N = '\\d+(?:\\.\\d{3})*(?:[.,]\\d{1,2})?';
     const out = [];
     const prendi = (re, f) => { let m; while ((m = re.exec(s))) { if (m.index && /[\d.,]/.test(s[m.index - 1])) { re.lastIndex = m.index + 1; continue; } const a = m.index, b = a + m[0].length; if (!out.some(o => a < o.b && b > o.a)) { const c = f(m); if (c > 0) out.push({ a, b, c }); } } };
-    prendi(new RegExp('(' + N + ')\\s*(?:€|euro|eur\\b)(?:\\s*(?:e|,)?\\s*(\\d{1,2})(?!\\d|[.,]\\d|\\s*(?:€|euro))(?:\\s*cent\\w*)?)?', 'g'),
+    prendi(new RegExp('(' + N + ')\\s*(?:€|euro|eur\\b)(?:\\s*(?:e|,)?\\s*(\\d{1,2})(?!\\d|[.,]\\d|\\s*(?:€|euro' + (largo ? '|sul|sui|nel|al ' : '') + '))(?:\\s*cent\\w*)?)?', 'g'),
       m => inCent(m[1]) + (m[2] ? (m[2].length === 1 ? +m[2] * (/cent/.test(m[0]) ? 1 : 10) : +m[2]) : 0));
     prendi(new RegExp('€\\s*(' + N + ')', 'g'), m => inCent(m[1]));
     prendi(/(\d{1,2})\s*cent(?:esimi|esimo)?\b/g, m => +m[1]);
     // "e 12 di pranzo", "speso 8 al bar"
     prendi(new RegExp('(' + N + ')(?=\\s+(?:di|per|al|alla|allo|dal|dalla|in)\\s)', 'g'), m => inCent(m[1]));
+    // nelle frasi sui fondi gli importi si dicono spesso senza "euro": "1000 sul pac, 100 sui viaggi"
+    if (largo) prendi(new RegExp('(' + N + ')(?!\\d|[.,]\\d|\\s*(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|giorni|mesi|anni|cent))', 'g'), m => /\b(?:il|del|al|dal|entro)\s*$/.test(s.slice(0, m.index)) ? 0 : inCent(m[1]));
     if (!out.length) {
       const nudi = [...s.matchAll(new RegExp(N + '(?![\\d])', 'g'))].filter(m => !m.index || !/[\d.,]/.test(s[m.index - 1]));
       if (nudi.length === 1) out.push({ a: nudi[0].index, b: nudi[0].index + nudi[0][0].length, c: inCent(nudi[0][0]) });
@@ -130,6 +132,33 @@
     return t ? t[0].toUpperCase() + t.slice(1, 80) : '';
   }
 
+  const ENTRATA = /\b(incassat\w*|stipendio|entrat[aeio]|ricevut\w*|provvigion\w*|guadagnat\w*|mi hanno pagato|bonificat\w*|bonifico da|accreditat\w*|rimborso)\b/;
+  const entrataDa = (t, c, d) => ({ t: 'entrata', c, d, n: /stipendio/.test(t) ? 'Stipendio' : /provvigion/.test(t) ? 'Provvigioni' : /rimborso/.test(t) ? 'Rimborso' : 'Entrata' });
+  function spesaDa(t, c, d) {
+    const k = categoria(t), imprev = /imprevist/.test(t);
+    return { t: 'spesa', c, k: k || 'altro', n: nota(t.replace(/\s+/g, ' ')) || (k ? catById[k].nome : 'Spesa'), d, dubbio: !k && !imprev, ...(imprev ? { p: true } : {}), ric: /abbonament|\brat[ae]\b|canone|affitto|mutuo|finanziament/.test(t) && !/annual|all'anno|l'anno/.test(t) };
+  }
+  // la dettatura scrive "PAC" in molti modi
+  const fondoDi = t => /\bsos\b|\bs\.? ?o\.? ?s\b|esse o esse|emergenz/.test(t) ? 'sos' : /\b(?:pac|pack|pak|p\.a\.c)\b|piano (?:di )?accumulo|trade republic/.test(t) ? 'pac' : /vacanz|\bviaggi/.test(t) ? 'vac' : null;
+  /* "ho incassato 2000 euro, metto 1000 sul pac, 100 sui viaggi e 10 sull'sos": divide la frase, un pezzo per importo */
+  function frasiFondi(s, d) {
+    if (!fondoDi(s)) return null;
+    const mette = /\b(mess[oiae]|versat[oi]|mett\w*|vers[ao]|versare|accanton\w*|spost\w*|risparmiat[oi]|aggiung\w*)\b/.test(s), toglie = /\b(tolt[oi]|tolgo|prelev\w*|pres[oi]|prendo|ritirat\w*)\b[^,]*\b(?:dal|dai|dalle|dall)\b/.test(s), sul = /\b(?:sul|sui|sulle|sull|nel|nei) ?'? ?(?:fondo |piano |mio )?(?:pac|pack|pak|sos|viaggi|vacanz)/.test(s);
+    if (!mette && !toglie && !sul) return null;
+    const imp = trovaImporti(s, true); if (!imp.length) return null;
+    const tagli = [0];
+    for (let i = 0; i < imp.length - 1; i++) {
+      const g = s.slice(imp[i].b, imp[i + 1].a), sep = [...g.matchAll(/[,;]|\b(?:e|ed|poi|piu|oppure|o)\b/g)].pop();
+      tagli.push(sep ? imp[i].b + sep.index + sep[0].length : /^\s*(?:sul|sui|nel|nei|di|per|in|al|a|dal|dai)\b/.test(g) ? imp[i + 1].a : imp[i].b);
+    }
+    const desidero = /\b(vorrei|vorremmo|mi piacerebbe)\b/.test(s), azioni = imp.map((x, i) => {
+      const pezzo = s.slice(tagli[i], tagli[i + 1]), t = s.slice(tagli[i], x.a) + ' ' + s.slice(x.b, tagli[i + 1]), f = fondoDi(pezzo);
+      if (f && !(f === 'vac' && categoria(t) && !/fondo/.test(t))) return desidero ? { t: 'quota', f, c: x.c } : { t: 'fondo', f, c: /\b(?:tolt|tolgo|prelev|pres[oi]|prendo|ritirat)/.test(toglie ? s : t) && /\b(?:dal|dai|dalle|dall)\b/.test(t) ? -x.c : x.c, d, n: '' };
+      return ENTRATA.test(t) ? entrataDa(t, x.c, d) : spesaDa(t, x.c, d);
+    });
+    return azioni.some(a => a.f) ? { sicuro: azioni.every(a => !a.dubbio), azioni, delMese: /questo mese/.test(s) } : null;
+  }
+
   /* Capisce una frase. sicuro=false: meglio farla leggere all'AI, se c'è. */
   function interpreta(frase, oggi) {
     const r = leggi(frase, oggi), mappa = {};
@@ -148,14 +177,10 @@
       const dopo = s.replace(/^.*?(compr\w*|prend\w*|acquist\w*|ordin\w*)\s*/, '');
       return { sicuro: true, voglia: { n: nota(dopo.replace(/(?:€\s*)?\d[\d.,]*\s*(?:€|euro)?/g, ' ').replace(/\s+(da|a|per)\s*$/, '').replace(/\s+/g, ' ')), c: imp[0] ? imp[0].c : 0 }, azioni: [] };
     }
-    if (domanda || !imp.length) return { sicuro: false, azioni: [], domanda };
-    const d = dataDa(s, oggi);
-    const verbo = /\b(mess[oi]|versat[oi]|mett\w*|vers[ao]|accantonat\w*|accantona|spostat[oi]|sposta|risparmiat[oi])\b/.test(s);
-    const f = /\bsos\b|emergenz/.test(s) ? 'sos' : /\bpac\b|piano di accumulo/.test(s) ? 'pac' : /vacanz|viaggi/.test(s) ? 'vac' : null;
-    if (f && (verbo || /\b(nel|al) (fondo|pac)\b/.test(s)) && imp.length === 1)
-      return { sicuro: !/\b(tolto|prelevat|preso|ritirat)/.test(s), azioni: [{ t: 'fondo', f, c: imp[0].c, d, n: '' }] };
-    if (/\b(incassat\w*|stipendio|entrat[ae]|ricevut\w*|provvigion\w*|guadagnat\w*|mi hanno pagato|mi sono entrat[ie]|mi e entrat[oa]|entrat[oi]|bonificat\w*|bonifico da|accreditat\w*|rimborso)\b/.test(s) && imp.length === 1)
-      return { sicuro: true, azioni: [{ t: 'entrata', c: imp[0].c, d, n: /stipendio/.test(s) ? 'Stipendio' : /provvigion/.test(s) ? 'Provvigioni' : /rimborso/.test(s) ? 'Rimborso' : 'Entrata' }] };
+    if (domanda) return { sicuro: false, azioni: [], domanda };
+    const d = dataDa(s, oggi), fr = frasiFondi(s, d); if (fr) return fr;
+    if (!imp.length) return { sicuro: false, azioni: [], domanda };
+    if (ENTRATA.test(s) && imp.length === 1) return { sicuro: true, azioni: [entrataDa(s, imp[0].c, d)] };
     // a chi appartiene il testo: prima dell'importo ("colazione 3 euro") o dopo ("3 euro di colazione")
     const prima = nucleo(s.slice(0, imp[0].a)).length > 0;
     const azioni = imp.map((x, i) => {
@@ -163,8 +188,7 @@
       if (imp.length === 1) t = s.slice(0, x.a) + ' ' + s.slice(x.b);
       else if (prima) t = s.slice(i ? imp[i - 1].b : 0, x.a) + (i === imp.length - 1 ? ' ' + s.slice(x.b) : '');
       else t = s.slice(x.b, i < imp.length - 1 ? imp[i + 1].a : undefined);
-      const k = categoria(t);
-      return { t: 'spesa', c: x.c, k: k || 'altro', n: nota(t.replace(/\s+/g, ' ')) || (k ? catById[k].nome : 'Spesa'), d, dubbio: !k && !/imprevist/.test(t), ...(/imprevist/.test(t) ? { p: true } : {}), ric: /abbonament|\brat[ae]\b|canone|affitto|mutuo|finanziament/.test(t) && !/annual|all'anno|l'anno/.test(t) };
+      return spesaDa(t, x.c, d);
     });
     return { sicuro: azioni.every(a => !a.dubbio), azioni };
   }
@@ -179,7 +203,7 @@
   const prevista = (cfg, m) => cfg.previste?.[m] ?? cfg.fisse ?? 0;
   // Quanto la persona vorrebbe mettere nel fondo in quel mese. Finché non lo aggiorna vale l'ultima cifra scritta.
   const quotaMese = (cfg, f, m) => cfg.quote?.[m]?.[f.id] ?? f.mese ?? 0;
-  const daAggiornare = (cfg, m) => m !== cfg.partenza.d.slice(0, 7) && (cfg.previste?.[m] == null || (fondiAttivi(cfg).length > 0 && !cfg.quote?.[m]));
+  const daAggiornare = (cfg, m) => m !== cfg.partenza.d.slice(0, 7) && (cfg.previste?.[m] == null || fondiAttivi(cfg).some(f => cfg.quote?.[m]?.[f.id] == null));
   const giaPagate = cfg => cfg.partenza.gia ?? Math.max(0, (cfg.fisse || 0) - cfg.partenza.fisse);   // prima di iniziare a usare Tasca
   const viva = i => i.t === 'spesa' && !fissa(i);                          // spesa di tutti i giorni
   const SEGNO = { entrata: 1, spesa: -1, fondo: -1, rett: 1 };
@@ -232,8 +256,8 @@
     const impegni = [{ id: 'fisse', nome: 'Spese previste', serve: serveFisse, fatto: somma(mio.filter(fissa)), dopo: dopoFisse }];
     const pm = piuMesi(ym, -1), quotaDi = (f, m) => m < mIni || (m === mIni && P.fondiFatti) ? 0 : quotaMese(cfg, f, m);
     for (const f of fondiAttivi(cfg)) {
-      const suoi = l => l.filter(i => i.t === 'fondo' && i.f === f.id), q = quotaDi(f, ym), ora = Math.round(q * parte), versato = somma(suoi(mio));
-      const arretrato = cfg.quote?.[ym] ? 0 : Math.max(0, quotaDi(f, pm) - somma(suoi(di(pm)).filter(i => i.c > 0)));   // non versato il mese scorso: conta finché non scrivi le cifre nuove
+      const suoi = l => l.filter(i => i.t === 'fondo' && i.f === f.id), q = quotaDi(f, ym), ora = Math.round(q * parte), versato = somma(suoi(mio).filter(i => i.c > 0));   // se poi ne togli una parte, quella torna libera
+      const arretrato = cfg.quote?.[ym]?.[f.id] != null ? 0 : Math.max(0, quotaDi(f, pm) - somma(suoi(di(pm)).filter(i => i.c > 0)));   // non versato il mese scorso: conta finché non scrivi le cifre nuove
       let futuri = 0; for (let m = piuMesi(ym, 1); fineM(m) <= H; m = piuMesi(m, 1)) futuri += quotaDi(f, m);
       const serve = Math.min(ora + arretrato, Math.max(0, ora + arretrato - versato)) + futuri;
       impegni.push({ id: f.id, nome: f.nome, serve, fatto: Math.max(0, versato), dopo: Math.max(0, Math.min(q - ora, q + arretrato - Math.max(0, versato) - (serve - futuri))), arretrato: Math.min(arretrato, serve) });
@@ -274,7 +298,7 @@
     return { si: true, n: prima + 1, tol, perche: tol === 0 ? `${nome}: nel tuo budget non è prevista. Se era giusta, tocca e dimmelo.` : `${nome}: è la ${prima + 1}ª della settimana, ne avevi previste ${tol}.` };
   }
 
-  function saldoFondo(st, f) { return (f.ini || 0) + somma(st.items.filter(i => i.t === 'fondo' && i.f === f.id)); }
+  function saldoFondo(st, f) { return (f.ini || 0) + somma(st.items.filter(i => (i.t === 'fondo' || i.t === 'rettf') && i.f === f.id)); }
 
   /* Giorno buono: hai registrato qualcosa (o "zero spese") e sei rimasto nella quota di quel giorno. */
   function giornoBuono(st, d) {

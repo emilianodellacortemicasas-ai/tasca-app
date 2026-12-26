@@ -26,7 +26,7 @@
     return o;
   }
   async function deposita(ch, p, dev, r) { const v = Date.now(); await chiama('/sinc/scrivi', `${ch.id} ${p} ${v}\n${await cifra(ch, { dev, r })}`); return v; }
-  const TIPI = ['spesa', 'entrata', 'fondo', 'rett', 'fissa', 'voglia', 'zero'];
+  const TIPI = ['spesa', 'entrata', 'fondo', 'rett', 'fissa', 'voglia', 'zero', 'rettf'];
   const buona = (id, v) => /^[\w-]{1,40}$/.test(id) && Array.isArray(v) && Number.isFinite(v[0]) && (v[1] === null || (typeof v[1] === 'object' && (id === 'config' ? Array.isArray(v[1].fondi) : TIPI.includes(v[1].t))));
   /* Porta in "mio" ciò che è più recente in "altro". Restituisce gli id cambiati. */
   function unisci(mio, altro) {

@@ -105,7 +105,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const copia = o => JSON.parse(JSON.stringify(o));
 const E = T.euro, oggi = () => T.iso(new Date());
 const ST = { cfg: null, items: [] };
-let vista = 'oggi', ymVis = oggi().slice(0, 7), cerca = '', pronto = false, demo = false, store = null, parla = null, chiedi = null, detta = null, ultimo = [];
+let vista = 'oggi', ymVis = oggi().slice(0, 7), cerca = '', pronto = false, demo = false, store = null, parla = null, chiedi = null, detta = null, ultimo = [], ultimoCfg = null;
 const COL = { sos: '#e5402a', pac: '#7b3fa0', vac: '#12948e' };
 const colF = f => COL[f.id] || '#c77700';
 
@@ -333,28 +333,35 @@ function vMese(o) {
   <div class="kv"><span>Entrate</span><b>${E(m.entrateTot)}</b></div><div class="kv"><span>Spese previste pagate</span><b>${meno(m.fissePagate)}</b></div><div class="kv"><span>Messi nei fondi</span><b>${meno(m.versato)}</b></div><div class="kv"><span>Spese di tutti i giorni</span><b>${meno(m.vive)}</b></div>
   ${m.entrate.map(i => `<button class="sp" data-a="modE" data-id="${esc(i.id)}"><span class="g">${esc(i.n || 'Entrata')}<small>${quando(i.d)}</small></span><b style="color:var(--sea)">+${E(i.c)}</b></button>`).join('')}
   ${corr ? '<button style="margin-top:14px" data-a="entrata">Aggiungi entrata</button>' : ''}</section>
-  <section><button data-a="archmese">Vedi le ${m.spese.length} spese di ${esc(nomeMese(ymVis).toLowerCase())}</button></section>`;
+  <section><button data-a="archmese">Tutto quello che è successo a ${esc(nomeMese(ymVis).toLowerCase())}</button></section>`;
 }
 
 /* ---------- archivio: ogni giorno, che cosa hai registrato ---------- */
-let AR = { q: '', k: '', ym: '' }, arMax = 60;
+let AR = { q: '', k: '', ym: null }, arMax = 60;                // ym null = mese corrente, '' = tutti i mesi
+function riepilogo(m, o) {
+  const q = T.mese(ST, m), sf = ST.items.filter(i => i.t === 'fondo' && i.d.startsWith(m)), per = ST.cfg.fondi.map(f => ({ n: f.nome, c: T.somma(sf.filter(i => i.f === f.id)) })).filter(x => x.c);
+  const av = q.entrateTot - T.somma(q.spese) - q.versato, rin = T.somma(ST.items.filter(i => i.t === 'voglia' && i.s === 'rinuncia' && i.d.startsWith(m)));
+  const riga = (a, c, seg) => `<div class="kv"><span>${a}</span><b>${c ? seg : ''}${E(Math.abs(c))}</b></div>`;
+  return `<div style="margin-top:14px">${riga('Entrate', q.entrateTot, '+')}${riga('Spese previste pagate', q.fissePagate, '−')}${riga('Spese di tutti i giorni', q.vive, '−')}${per.map(x => riga('Fondo ' + esc(x.n).replace(/^Fondo /, ''), x.c, x.c > 0 ? '−' : '+')).join('')}<div class="kv" style="font-size:19px"><span><b>${m === o.slice(0, 7) ? 'Entrate meno uscite, finora' : 'Entrate meno uscite'}</b></span><b style="color:${av < 0 ? 'var(--red)' : 'var(--sea)'}">${av < 0 ? '−' : av ? '+' : ''}${E(Math.abs(av))}</b></div>${rin ? `<p class="soft" style="margin-top:8px">Voglie lasciate andare: ${E(rin)} risparmiati.</p>` : ''}</div>`;
+}
 function vArchivio(o) {
+  const om = o.slice(0, 7), ym = AR.ym ?? om, cercando = !!(AR.q || AR.k), primo = ST.items.filter(i => i.d).map(i => i.d.slice(0, 7)).concat(ST.cfg.partenza.d.slice(0, 7)).sort()[0];
   const q = T.norm(AR.q), nf = i => ST.cfg.fondi.find(f => f.id === i.f)?.nome || 'Fondo';
-  const l = ordina(ST.items.filter(i => ['spesa', 'entrata', 'fondo', 'zero', 'rett'].includes(i.t) && i.d && (!AR.ym || i.d.startsWith(AR.ym)) && (!AR.k || (i.t === 'spesa' && i.k === AR.k)) && (!q || T.norm([i.n, i.det, i.t === 'spesa' ? T.catById[i.k]?.nome : i.t === 'fondo' ? nf(i) : ''].join(' ')).includes(q))));
-  const filtro = [AR.q && `«${AR.q}»`, AR.k && T.catById[AR.k].nome, AR.ym && nomeMese(AR.ym)].filter(Boolean).join(', ');
+  const l = ordina(ST.items.filter(i => (['spesa', 'entrata', 'fondo', 'zero', 'rett', 'rettf'].includes(i.t) || (i.t === 'voglia' && i.s === 'rinuncia')) && i.d && (!ym || i.d.startsWith(ym)) && (!AR.k || (i.t === 'spesa' && i.k === AR.k)) && (!q || T.norm([i.n, i.det, i.t === 'spesa' ? T.catById[i.k]?.nome : i.f ? nf(i) : ''].join(' ')).includes(q))));
+  const filtro = [AR.q && `«${AR.q}»`, AR.k && T.catById[AR.k].nome, cercando && (ym ? nomeMese(ym) : 'tutti i mesi')].filter(Boolean).join(', ');
   const giorni = []; for (const i of l) { const g = giorni[giorni.length - 1]; g?.d === i.d ? g.l.push(i) : giorni.push({ d: i.d, l: [i] }); }
   const ore = i => i.at && T.iso(new Date(i.at)) === i.d ? new Date(i.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + ' · ' : '';
   const detto = i => i.det && T.norm(i.det) !== T.norm(i.n) ? `<q>${esc(i.det)}</q>` : '';
-  const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'rett' ? `<div class="kv"><span>Correzione del saldo</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
+  const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'voglia' ? `<div class="kv"><span>${esc(i.n || 'Voglia')}<br><small class="soft">Voglia lasciata andare</small></span><b style="color:var(--sea)">${i.c ? E(i.c) : ''}</b></div>` : i.t === 'rettf' ? `<div class="kv"><span>${esc(nf(i))} corretto</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>` : i.t === 'rett' ? `<div class="kv"><span>Correzione del saldo</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
     : `<button class="sp" data-a="${i.t === 'fondo' ? 'modFo' : 'modE'}" data-id="${esc(i.id)}"><span class="g">${i.t === 'fondo' ? (i.c < 0 ? 'Preso da ' : 'Messo in ') + esc(nf(i)) : esc(i.n || 'Entrata')}<small>${ore(i)}${i.t === 'fondo' ? 'Fondo' : 'Entrata'}</small>${detto(i)}</span><b style="${i.t === 'entrata' ? 'color:var(--sea)' : ''}">${i.t === 'entrata' ? '+' : ''}${E(Math.abs(i.c))}</b></button>`;
   const data = d => { const x = T.daIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== o.slice(0, 4) ? { year: 'numeric' } : {}) }); return (d === o ? 'Oggi, ' : d === T.piu(o, -1) ? 'Ieri, ' : '') + x; };
-  return `<section style="border:0"><div class="row"><h2 class="g">Archivio</h2><button data-a="filtra">Cerca</button></div>${filtro ? `<p style="margin-top:10px">${esc(filtro)}: <b>${E(T.somma(l.filter(i => i.t === 'spesa')))}</b> in ${l.filter(i => i.t === 'spesa').length} spese <button class="t" data-a="togliF">Mostra tutto</button></p>` : '<p class="soft" style="margin-top:4px">Tutto quello che registri, giorno per giorno. Tocca una voce per correggerla.</p>'}
-  ${giorni.slice(0, arMax).map(g => { const s = T.somma(g.l.filter(i => i.t === 'spesa')); return `<h3 class="giorno"><span>${esc(data(g.d))}</span>${s ? `<b>${E(s)}</b>` : ''}</h3>${g.l.map(riga).join('')}`; }).join('') || `<p style="margin-top:18px">${filtro ? 'Nessuna voce trovata.' : 'Ancora niente. Di\' la prima spesa al microfono qui sotto.'}</p>`}
+  return `<section style="border:0"><div class="row"><h2 class="g">Archivio</h2><button data-a="filtra">Cerca</button></div>${cercando || !ym ? '' : `<div class="row" style="margin-top:14px"><button data-a="am" data-n="-1" aria-label="Mese precedente" ${ym <= primo ? 'disabled style="opacity:.3"' : ''}>‹</button><h3 class="g" style="text-align:center">${esc(nomeMese(ym))}</h3><button data-a="am" data-n="1" aria-label="Mese successivo" ${ym >= om ? 'disabled style="opacity:.3"' : ''}>›</button></div>${riepilogo(ym, o)}`}${filtro ? `<p style="margin-top:10px">${esc(filtro)}: <b>${E(T.somma(l.filter(i => i.t === 'spesa')))}</b> in ${l.filter(i => i.t === 'spesa').length} spese <button class="t" data-a="togliF">Mostra tutto</button></p>` : '<p class="soft" style="margin-top:16px">Giorno per giorno. Tocca una voce per correggerla.</p>'}
+  ${giorni.slice(0, arMax).map(g => { const s = T.somma(g.l.filter(i => i.t === 'spesa')); return `<h3 class="giorno"><span>${esc(data(g.d))}</span>${s ? `<b>${E(s)}</b>` : ''}</h3>${g.l.map(riga).join('')}`; }).join('') || `<p style="margin-top:18px">${filtro ? 'Nessuna voce trovata.' : 'Niente in questo mese. Quello che dici al microfono finisce qui.'}</p>`}
   ${giorni.length > arMax ? '<button style="margin-top:18px" data-a="altri">Mostra giorni precedenti</button>' : ''}</section>`;
 }
 function filtraArchivio() {
   const mesi = [...new Set(ST.items.filter(i => i.d).map(i => i.d.slice(0, 7)))].sort().reverse();
-  apri(`<h2 id="dt">Cerca nell'archivio</h2><label for="aq">Parola<input id="aq" value="${esc(AR.q)}" placeholder="Es. caffè" enterkeyhint="search"></label><label for="ak">Tipo di spesa<select id="ak"><option value="">Tutti</option>${T.CATEGORIE.map(c => `<option value="${c.id}" ${c.id === AR.k ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label><label for="am">Mese<select id="am"><option value="">Tutti</option>${mesi.map(m => `<option value="${m}" ${m === AR.ym ? 'selected' : ''}>${esc(nomeMese(m))}</option>`).join('')}</select></label><div class="row"><button class="p g" data-x="ok">Cerca</button><button data-x="no">Annulla</button></div>`, x => { if (x === 'ok') { AR = { q: $('aq').value.trim(), k: $('ak').value, ym: $('am').value }; arMax = 60; } dlg.close(); if (x === 'ok') vai('archivio'); });
+  apri(`<h2 id="dt">Cerca nell'archivio</h2><label for="aq">Parola<input id="aq" value="${esc(AR.q)}" placeholder="Es. caffè" enterkeyhint="search"></label><label for="ak">Tipo di spesa<select id="ak"><option value="">Tutti</option>${T.CATEGORIE.map(c => `<option value="${c.id}" ${c.id === AR.k ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label><label for="am">Mese<select id="am"><option value="">Tutti</option>${mesi.map(m => `<option value="${m}" ${m === (AR.ym ?? oggi().slice(0, 7)) ? 'selected' : ''}>${esc(nomeMese(m))}</option>`).join('')}</select></label><div class="row"><button class="p g" data-x="ok">Cerca</button><button data-x="no">Annulla</button></div>`, x => { if (x === 'ok') { AR = { q: $('aq').value.trim(), k: $('ak').value, ym: $('am').value }; arMax = 60; } dlg.close(); if (x === 'ok') vai('archivio'); });
 }
 
 function vFondi(o, m) {
@@ -488,7 +495,7 @@ function cifreMese(solo) {
 /* Il valore vero del fondo è cambiato (interessi, PAC che sale o scende): non tocca i soldi liberi */
 function correggiFondo(f) {
   const s = T.saldoFondo(ST, f);
-  apri(`<h2 id="dt">Quanto c'è in ${esc(f.nome)}</h2><p class="soft">Scrivi la cifra vera di oggi. Cambia solo il barattolo, non i soldi da spendere.</p>${campo('cf', 'Adesso ci sono €', inE(s))}<div class="row"><button class="p g" data-x="ok">Salva</button><button data-x="no">Annulla</button></div>`, async x => { if (x === 'no') return dlg.close(); const v = leggiC('cf'); if (x === 'ok' && await salva('config', { ...ST.cfg, fondi: ST.cfg.fondi.map(z => z.id === f.id ? { ...z, ini: (z.ini || 0) + v - s } : z) })) dlg.close(); });
+  apri(`<h2 id="dt">Quanto c'è in ${esc(f.nome)}</h2><p class="soft">Scrivi la cifra vera di oggi. Cambia solo il barattolo, non i soldi da spendere.</p>${campo('cf', 'Adesso ci sono €', inE(s))}<div class="row"><button class="p g" data-x="ok">Salva</button><button data-x="no">Annulla</button></div>`, async x => { if (x === 'no') return dlg.close(); const v = leggiC('cf'); if (x === 'ok' && (v === s || await aggiungi({ t: 'rettf', f: f.id, c: v - s, d: oggi() }))) dlg.close(); });
 }
 function previste() {
   const o = oggi(), m = o.slice(0, 7), c = ST.cfg, mm = nomeMese(m).split(' ')[0].toLowerCase();
@@ -552,7 +559,7 @@ function ripristina() {
     if (x === 'no') return dlg.close(); let j;
     try { j = JSON.parse($('rf').files[0] ? await $('rf').files[0].text() : $('rt').value); } catch { }
     if (!j || j.tasca !== 2 || !Array.isArray(j.config?.fondi) || typeof j.voci !== 'object') return errore('Questa non sembra una copia di Tasca.');
-    for (const [id, d] of Object.entries(j.voci)) if (/^[\w-]{1,40}$/.test(id) && id !== 'config' && ['spesa', 'entrata', 'fondo', 'rett', 'fissa', 'voglia', 'zero'].includes(d?.t) && (d.c === undefined || Number.isFinite(d.c))) if (!await salva(id, d)) return;
+    for (const [id, d] of Object.entries(j.voci)) if (/^[\w-]{1,40}$/.test(id) && id !== 'config' && ['spesa', 'entrata', 'fondo', 'rett', 'fissa', 'voglia', 'zero', 'rettf'].includes(d?.t) && (d.c === undefined || Number.isFinite(d.c))) if (!await salva(id, d)) return;
     if (await salva('config', j.config)) { dlg.close(); avvisa('Copia ripristinata.'); }
   });
 }
@@ -623,7 +630,10 @@ const esito = $('esito');
 const mostra = h => { esito.innerHTML = '<button class="chiudi" data-a="chiudi">Chiudi</button>' + h; esito.hidden = false; esito.scrollTop = 0; };
 function avvisa(t) { mostra('<p id="et"></p>'); $('et').textContent = t; }
 
-async function registra(azioni, risposta, detto = '') {
+const nomeF = id => ST.cfg.fondi.find(f => f.id === id)?.nome || 'Fondo';
+/* Fissa la cifra del mese di un solo fondo, senza toccare il mese prima */
+const conQuota = (c, m, id, v) => { const p = T.piuMesi(m, -1); return { ...c, fondi: c.fondi.map(f => f.id === id ? { ...f, mese: v } : f), partenza: { ...c.partenza, ...(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti ? { fondiFatti: false } : {}) }, quote: { ...c.quote, ...(c.quote?.[p] ? {} : { [p]: Object.fromEntries(c.fondi.map(f => [f.id, f.mese || 0])) }), [m]: { ...(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti ? Object.fromEntries(c.fondi.map(f => [f.id, 0])) : {}), ...c.quote?.[m] && !(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti) ? c.quote[m] : {}, [id]: v } } }; };
+async function registra(azioni, risposta, detto = '', delMese = false) {
   const ids = [], extra = []; ultimo = []; const prima = T.quadro(ST, oggi());
   for (const a of azioni) {
     const { dubbio, ric, ...r } = a; if (detto) r.det = detto.trim().slice(0, 160);
@@ -638,13 +648,18 @@ async function registra(azioni, risposta, detto = '') {
     }
     const { nuova, ...dati } = r, id = await aggiungi(dati); if (!id) return; ids.push(id); a.nuova = nuova;
   }
+  // «questo mese metto 1000 sul PAC» decide anche la cifra del mese: quello che ho messo è quello che volevo mettere
+  const mq = oggi().slice(0, 7); let cq = ST.cfg; ultimoCfg = null;
+  for (const f of new Set(azioni.filter(a => a.t === 'fondo' && a.c > 0 && a.d.startsWith(mq)).map(a => a.f))) if (delMese || cq.quote?.[mq]?.[f] == null) cq = conQuota(cq, mq, f, Math.max(0, T.somma(ST.items.filter(i => i.t === 'fondo' && i.f === f && i.d.startsWith(mq)))));
+  if (cq !== ST.cfg && !(mq === cq.partenza.d.slice(0, 7) && ST.cfg.partenza.fondiFatti)) { ultimoCfg = ST.cfg; await salva('config', cq); }
   ultimo = [...ids, ...extra];
   const righe = azioni.map((a, j) => ({ ...(trova(ids[j]) || { ...a, id: ids[j], at: Date.now() }), nuova: a.nuova, dubbio: a.dubbio }));
   const o = oggi(), m = T.quadro(ST, o), sp = righe.some(r => r.t === 'spesa'), entr = righe.some(r => r.t === 'entrata'), cop = prima.scoperto - m.scoperto;
+  if (!entr && righe.some(r => r.t === 'fondo')) risposta = [risposta, m.libero >= 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
   if (entr) risposta = [risposta, cop > 0 ? `${E(cop)} vanno a coprire gli impegni.${m.scoperto > 0 ? ` Ne mancano ancora ${E(m.scoperto)}.` : ' Ora sono tutti coperti.'}` : '', m.libero > 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
   mostra(righe.map(r => {
     if (r.t === 'entrata') return `<div class="riga"><b>+${E(r.c)}</b> · ${esc(r.n)}</div>`;
-    if (r.t === 'fondo') return `<div class="riga"><b>${E(r.c)}</b> in ${esc(ST.cfg.fondi.find(f => f.id === r.f)?.nome)}</div>`;
+    if (r.t === 'fondo') return `<div class="riga"><b>${E(Math.abs(r.c))}</b> ${r.c < 0 ? 'tolti da' : 'messi in'} ${esc(nomeF(r.f))}<br><small>Nel barattolo adesso: ${E(T.saldoFondo(ST, ST.cfg.fondi.find(f => f.id === r.f)))}</small></div>`;
     const e = T.evitabile(ST, r); return `<div class="riga"><div class="row"><span class="g"><b>${E(r.c)}</b> · ${esc(r.n)}<br><small>${esc(T.catById[r.k].nome)}${r.d !== o ? ', ' + quando(r.d).toLowerCase() : ''}</small></span><button data-a="mod" data-id="${esc(r.id)}">Cambia</button></div>${e.si ? `<small><b>Evitabile.</b> ${esc(e.perche)}</small>` : r.nuova ? '<small>Tolta dalle spese previste. Me la ricordo anche per i prossimi mesi.</small>' : T.fissa(r) ? '<small>Tolta dalle spese previste del mese.</small>' : r.d < ST.cfg.partenza.d ? '<small>È di prima della partenza: la vedi nel mese, ma il saldo la comprendeva già.</small>' : e.perche ? `<small>${esc(e.perche)}</small>` : ''}${r.dubbio ? `<div class="scelta"><small><b>Che spesa è?</b></small><div class="chips" style="margin-top:6px">${T.CATEGORIE.filter(c => c.id !== 'altro').map(c => `<button data-a="cat" data-id="${esc(r.id)}" data-k="${c.id}">${esc(c.nome)}</button>`).join('')}</div></div>` : ''}</div>`;
   }).join('') + (risposta ? `<p style="margin-top:10px">${esc(risposta)}</p>` : '') + `<div class="row wrap" style="margin-top:10px"><span class="g">${sp ? (m.scoperto > 0 ? `Mancano <b>${E(m.scoperto)}</b> per gli impegni.` : m.oggiResta >= 0 ? `Oggi ti restano <b>${E(m.oggiResta)}</b>.` : `Oggi sei oltre di <b>${E(-m.oggiResta)}</b>.`) : 'Segnato.'}</span><button data-a="annulla">Annulla</button></div>`);
 }
@@ -667,11 +682,20 @@ async function capisci(frase) {
   }
   const r = T.interpreta(frase, o);
   if (r.voglia) { pulisci(); return freno(r.voglia); }
-  if (r.sicuro && r.azioni.every(a => a.t !== 'fondo' || ST.cfg.fondi.find(f => f.id === a.f)?.on)) { pulisci(); return registra(r.azioni, '', frase); }
-  if (r.azioni.some(a => a.t === 'fondo') && r.sicuro) return avvisa('Quel fondo è spento. Attivalo dalle impostazioni e riprova.');
+  if (r.sicuro || (!chiedi && r.azioni.some(a => a.f))) {
+    pulisci(); const spenti = [...new Set(r.azioni.filter(a => a.f).map(a => a.f))].filter(id => !ST.cfg.fondi.find(f => f.id === id)?.on);
+    if (spenti.length && !await salva('config', { ...ST.cfg, fondi: ST.cfg.fondi.map(f => spenti.includes(f.id) ? { ...f, on: true, mese: 0 } : f) })) return;
+    const vq = r.azioni.filter(a => a.t === 'quota'), m = o.slice(0, 7);
+    if (vq.length) {
+      let c = ST.cfg; for (const a of vq) c = conQuota(c, m, a.f, a.c); if (!await salva('config', c)) return; const q = T.quadro(ST, o);
+      const altre = r.azioni.filter(a => a.t !== 'quota'), detto = `A ${nomeM(m)} vorresti mettere ${vq.map(a => `${E(a.c)} in ${nomeF(a.f)}`).join(', ')}. ${q.scoperto > 0 ? `Per riuscirci mancano ${E(q.scoperto)}.` : `Restano ${E(q.libero)} liberi.`} Quando li sposti dimmi «ho messo».`;
+      return altre.length ? registra(altre, detto, frase) : avvisa(detto);
+    }
+    return registra(r.azioni, '', frase, r.delMese);
+  }
   if (!chiedi) {
     if (r.azioni.length && !r.domanda && r.azioni.every(a => a.t === 'spesa')) { pulisci(); return registra(r.azioni, '', frase); }
-    return avvisa('Non ho trovato una spesa. Prova così: «benzina 30 euro».');
+    return avvisa('Non ho capito. Prova così: «benzina 30 euro», «ho incassato 2000 euro» oppure «metto 100 sul PAC».');
   }
   occupato = true; avvisa('Ci penso…');
   try {
@@ -737,7 +761,7 @@ document.addEventListener('click', async e => {
     case 'demo': return avviaDemo();
     case 'vai': return vai(d.v);
     case 'chiudi': parla?.stop?.(); esito.hidden = true; return;
-    case 'annulla': { const l = ultimo; ultimo = []; esito.hidden = true; for (const x of l) await togli(x); return; }
+    case 'annulla': { const l = ultimo; ultimo = []; esito.hidden = true; for (const x of l) await togli(x); if (ultimoCfg) { await salva('config', ultimoCfg); ultimoCfg = null; } return; }
     case 'mod': return modifica(d.id);
     case 'modE': return chiediImporto('Modifica entrata', '', { c: i.c, n: i.n || '', data: i.d, del: () => togli(i.id) }, (c, n, dt) => salva(i.id, { ...senzaId(i), c, n, d: dt }));
     case 'entrata': return nuovaEntrata();
@@ -746,8 +770,9 @@ document.addEventListener('click', async e => {
     case 'dispositivi': return dispositivi();
     case 'dispno': SI.no = true; salvaSI(); return disegna();
     case 'filtra': return filtraArchivio();
+    case 'am': AR = { q: '', k: '', ym: T.piuMesi(AR.ym ?? oggi().slice(0, 7), +d.n) }; arMax = 60; disegna(); return;
     case 'archmese': AR = { q: '', k: '', ym: ymVis }; arMax = 60; return vai('archivio');
-    case 'togliF': AR = { q: '', k: '', ym: '' }; arMax = 60; return disegna();
+    case 'togliF': AR = { q: '', k: '', ym: null }; arMax = 60; return disegna();
     case 'altri': arMax += 60; return disegna();
     case 'modFo': return chiediImporto('Movimento del fondo', '', { c: Math.abs(i.c), data: i.d, del: () => togli(i.id) }, (c, _, dt) => salva(i.id, { ...senzaId(i), c: i.c < 0 ? -c : c, d: dt }));
     case 'cat': { if (await salva(i.id, { ...senzaId(i), k: d.k, n: i.n })) { const z = b.closest('.scelta'); z.innerHTML = `<small>Segnata in <b>${esc(T.catById[d.k].nome)}</b>. La prossima volta la riconosco da sola.</small>`; } return; }
