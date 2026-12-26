@@ -8,8 +8,9 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icona-180.png"><meta name="apple-mobile-web-app-title" content="Tasca"><meta name="theme-color" content="#ffcf33">
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1b0e20);--ink:light-dark(#2a1030,#f8eefa);--soft:light-dark(#6d5873,#c0a9c6);--line:light-dark(#e9dfec,#42294a);--pan:light-dark(#f7f1f8,#29162f);--sun:light-dark(#ffcf33,#f5be1c);--sunk:#2a1030;--red:light-dark(#cf3018,#ff8a70);--redbg:light-dark(#ffe4dd,#4c1c1b);--sea:light-dark(#0c7a76,#5bd6cd);--seabg:light-dark(#d8f3f0,#103f3f);--btn:light-dark(#2a1030,#f8eefa);--btnk:light-dark(#fff,#2a1030)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#fff;--ink:#2a1030;--soft:#6d5873;--line:#e9dfec;--pan:#f7f1f8;--sun:#ffcf33;--sunk:#2a1030;--red:#cf3018;--redbg:#ffe4dd;--sea:#0c7a76;--seabg:#d8f3f0;--btn:#2a1030;--btnk:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1b0e20;--ink:#f8eefa;--soft:#c0a9c6;--line:#42294a;--pan:#29162f;--sun:#f5be1c;--red:#ff8a70;--redbg:#4c1c1b;--sea:#5bd6cd;--seabg:#103f3f;--btn:#f8eefa;--btnk:#2a1030}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1b0e20;--ink:#f8eefa;--soft:#c0a9c6;--line:#42294a;--pan:#29162f;--sun:#f5be1c;--red:#ff8a70;--redbg:#4c1c1b;--sea:#5bd6cd;--seabg:#103f3f;--btn:#f8eefa;--btnk:#2a1030}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:172px}
@@ -25,6 +26,11 @@ section{padding:26px 0;border-bottom:1px solid var(--line)}section:last-child{bo
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>
+/* Se qualcosa impedisce l'avvio, lo dico sullo schermo invece di lasciare la pagina vuota */
+var guai = ''; window.addEventListener('error', function (e) { if (!guai && e.message) guai = e.message; });
+window.addEventListener('load', function () { setTimeout(function () { if (window.TascaApp) return; var h = document.getElementById('hero'); if (h) { h.innerHTML = '<p class="lab">Tasca non parte su questo browser.</p><p class="sub">Aggiorna il telefono (Impostazioni, Generali, Aggiornamento Software) oppure prova con Chrome. Dettaglio: <span id="gd"></span></p>'; document.getElementById('gd').textContent = guai || 'file non caricati'; } }, 1500); });
+</script>
 <script src="logica.js"></script><script src="sinc.js"></script>
 </head>
 <body>
@@ -83,7 +89,7 @@ nav{display:flex;margin-top:6px}nav button{flex:1 1 auto;background:none;border-
 </div></div>
 
 <style>
-dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:640px;max-height:92dvh;border-radius:26px 26px 0 0;background:var(--bg);color:var(--ink)}
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:640px;max-height:92vh;max-height:92dvh;border-radius:26px 26px 0 0;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgb(27 14 32/.6)}@media(min-width:700px){dialog{margin:auto;border-radius:26px}}
 dialog .in{padding:22px 20px 26px;display:grid;gap:16px}dialog label{display:grid;gap:6px;font-weight:600}dialog label small,.nota{font-weight:400;color:var(--soft);font-size:14px}
 dialog .due{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
@@ -96,6 +102,7 @@ dialog .due{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
 {
 const T = globalThis.Tasca, $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const copia = o => JSON.parse(JSON.stringify(o));
 const E = T.euro, oggi = () => T.iso(new Date());
 const ST = { cfg: null, items: [] };
 let vista = 'oggi', ymVis = oggi().slice(0, 7), cerca = '', pronto = false, demo = false, store = null, parla = null, chiedi = null, detta = null, ultimo = [];
@@ -335,7 +342,7 @@ function vArchivio(o) {
   const q = T.norm(AR.q), nf = i => ST.cfg.fondi.find(f => f.id === i.f)?.nome || 'Fondo';
   const l = ordina(ST.items.filter(i => ['spesa', 'entrata', 'fondo', 'zero', 'rett'].includes(i.t) && i.d && (!AR.ym || i.d.startsWith(AR.ym)) && (!AR.k || (i.t === 'spesa' && i.k === AR.k)) && (!q || T.norm([i.n, i.det, i.t === 'spesa' ? T.catById[i.k]?.nome : i.t === 'fondo' ? nf(i) : ''].join(' ')).includes(q))));
   const filtro = [AR.q && `«${AR.q}»`, AR.k && T.catById[AR.k].nome, AR.ym && nomeMese(AR.ym)].filter(Boolean).join(', ');
-  const giorni = []; for (const i of l) { const g = giorni.at(-1); g?.d === i.d ? g.l.push(i) : giorni.push({ d: i.d, l: [i] }); }
+  const giorni = []; for (const i of l) { const g = giorni[giorni.length - 1]; g?.d === i.d ? g.l.push(i) : giorni.push({ d: i.d, l: [i] }); }
   const ore = i => i.at && T.iso(new Date(i.at)) === i.d ? new Date(i.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + ' · ' : '';
   const detto = i => i.det && T.norm(i.det) !== T.norm(i.n) ? `<q>${esc(i.det)}</q>` : '';
   const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'rett' ? `<div class="kv"><span>Correzione del saldo</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
@@ -421,7 +428,7 @@ function periodo() {
 const notaTipo = () => { $('tf').hidden = scT !== 'fissa'; $('tn').textContent = scT === 'variabile' ? 'Conto solo i soldi già arrivati. Ogni volta che incassi lo dici a voce, e prima di tutto copro spese previste e fondi.' : scT === 'fissa' ? 'Scrivi qui sotto il giorno in cui arriva: calcolo quanto spendere fino ad allora.' : ''; };
 const sceltaTipo = b => { scT = b.dataset.k; b.parentNode.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', z === b)); notaTipo(); };
 function benvenuto() {
-  const vecchio = ST.cfg, c = ST_DLG = vecchio ? structuredClone(vecchio) : DEF(), o = oggi(); scT = c.tipo || '';
+  const vecchio = ST.cfg, c = ST_DLG = vecchio ? copia(vecchio) : DEF(), o = oggi(); scT = c.tipo || '';
   apri(`<h2 id="dt">${vecchio ? 'Ripartiamo dai soldi veri' : 'Il tuo budget'}</h2>
   <label for="nome">Come ti chiami<input id="nome" autocomplete="given-name" value="${esc(c.nome)}"></label>
   ${campo('cassa', 'Quanti soldi hai adesso da usare €', '', 'Conto più contanti. Non contare quelli già messi nei fondi.')}
@@ -479,7 +486,7 @@ function voceFissa(v) {
 }
 
 function impostazioni() {
-  const c = ST_DLG = structuredClone(ST.cfg); scT = c.tipo; let ev = { ...c.evit }, liv = c.livello;
+  const c = ST_DLG = copia(ST.cfg); scT = c.tipo; let ev = { ...c.evit }, liv = c.livello;
   const cats = T.CATEGORIE.filter(k => !['casa', 'altro', 'abbonamenti'].includes(k.id));
   const dis = () => `<div class="chips" id="liv">${Object.entries(T.LIVELLI).map(([k, l]) => `<button data-x="liv" data-k="${k}" aria-pressed="${liv === k}">${l.nome}</button>`).join('')}</div>${cats.map(k => `<label class="row" for="ev${k.id}"><span class="g" style="font-weight:500">${esc(k.nome)}</span><select id="ev${k.id}" style="width:auto">${['', 0, 1, 2, 3, 4, 5, 7].map(v => `<option value="${v}" ${String(ev[k.id] ?? '') === String(v) ? 'selected' : ''}>${v === '' ? 'Mai evitabile' : v === 0 ? 'Sempre evitabile' : v + ' a settimana'}</option>`).join('')}</select></label>`).join('')}`;
   apri(`<h2 id="dt">Impostazioni</h2>

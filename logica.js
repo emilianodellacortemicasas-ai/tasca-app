@@ -87,15 +87,15 @@
   function trovaImporti(s) {
     const N = '\\d+(?:\\.\\d{3})*(?:[.,]\\d{1,2})?';
     const out = [];
-    const prendi = (re, f) => { let m; while ((m = re.exec(s))) { const a = m.index, b = a + m[0].length; if (!out.some(o => a < o.b && b > o.a)) { const c = f(m); if (c > 0) out.push({ a, b, c }); } } };
-    prendi(new RegExp('(?<![\\d.,])(' + N + ')\\s*(?:€|euro|eur\\b)(?:\\s*(?:e|,)?\\s*(\\d{1,2})(?!\\d|[.,]\\d|\\s*(?:€|euro))(?:\\s*cent\\w*)?)?', 'g'),
+    const prendi = (re, f) => { let m; while ((m = re.exec(s))) { if (m.index && /[\d.,]/.test(s[m.index - 1])) { re.lastIndex = m.index + 1; continue; } const a = m.index, b = a + m[0].length; if (!out.some(o => a < o.b && b > o.a)) { const c = f(m); if (c > 0) out.push({ a, b, c }); } } };
+    prendi(new RegExp('(' + N + ')\\s*(?:€|euro|eur\\b)(?:\\s*(?:e|,)?\\s*(\\d{1,2})(?!\\d|[.,]\\d|\\s*(?:€|euro))(?:\\s*cent\\w*)?)?', 'g'),
       m => inCent(m[1]) + (m[2] ? (m[2].length === 1 ? +m[2] * (/cent/.test(m[0]) ? 1 : 10) : +m[2]) : 0));
     prendi(new RegExp('€\\s*(' + N + ')', 'g'), m => inCent(m[1]));
-    prendi(/(?<![\d.,])(\d{1,2})\s*cent(?:esimi|esimo)?\b/g, m => +m[1]);
+    prendi(/(\d{1,2})\s*cent(?:esimi|esimo)?\b/g, m => +m[1]);
     // "e 12 di pranzo", "speso 8 al bar"
-    prendi(new RegExp('(?<![\\d.,])(' + N + ')(?=\\s+(?:di|per|al|alla|allo|dal|dalla|in)\\s)', 'g'), m => inCent(m[1]));
+    prendi(new RegExp('(' + N + ')(?=\\s+(?:di|per|al|alla|allo|dal|dalla|in)\\s)', 'g'), m => inCent(m[1]));
     if (!out.length) {
-      const nudi = [...s.matchAll(new RegExp('(?<![\\d.,])' + N + '(?![\\d])', 'g'))];
+      const nudi = [...s.matchAll(new RegExp(N + '(?![\\d])', 'g'))].filter(m => !m.index || !/[\d.,]/.test(s[m.index - 1]));
       if (nudi.length === 1) out.push({ a: nudi[0].index, b: nudi[0].index + nudi[0][0].length, c: inCent(nudi[0][0]) });
     }
     return out.sort((x, y) => x.a - y.a);
