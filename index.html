@@ -101,6 +101,52 @@ let vista = 'oggi', ymVis = oggi().slice(0, 7), cerca = '', pronto = false, demo
 const COL = { sos: '#e5402a', pac: '#7b3fa0', vac: '#12948e' };
 const colF = f => COL[f.id] || '#c77700';
 
+/* ---------- notifiche: il server conosce solo gli orari, il testo lo scrive il telefono ---------- */
+const suApp = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
+const AVV = 'https://tasca-avvisi.emilianodc-myedu.workers.dev';
+const puoAvvisi = !window.claude && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let AV = { on: false, ora: 1260, no: false, sinc: '' }; try { AV = { ...AV, ...JSON.parse(localStorage.getItem('tasca-avvisi') || '{}') }; } catch { }
+const salvaAV = () => { try { localStorage.setItem('tasca-avvisi', JSON.stringify(AV)); } catch { } };
+const chiama = async (via, b) => { const x = await fetch(AVV + via, b ? { method: 'POST', body: JSON.stringify(b) } : undefined), j = await x.json(); if (!x.ok) throw Object.assign(new Error(j.errore), { stato: x.status }); return j; };
+const cassetto = (k, v) => new Promise((ok, no) => { const a = indexedDB.open('tasca-avvisi', 1); a.onupgradeneeded = () => a.result.createObjectStore('k'); a.onerror = () => no(a.error); a.onsuccess = () => { const t = a.result.transaction('k', 'readwrite'); t.objectStore('k').put(v, k); t.oncomplete = () => { a.result.close(); ok(); }; t.onerror = () => no(t.error); }; });
+async function iscrizione() {
+  const reg = await navigator.serviceWorker.ready; let i = await reg.pushManager.getSubscription();
+  if (!i) { const { chiave } = await chiama('/chiave'); i = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(chiave.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) }); }
+  return i;
+}
+/* Lascia al telefono i testi e al server gli orari, solo quando cambiano */
+let attesaAv = 0, giaDati = '';
+function aggiornaAvvisi() { if (!puoAvvisi || !AV.on || demo || !ST.cfg?.partenza) return; clearTimeout(attesaAv); attesaAv = setTimeout(() => sincronizza().catch(() => { /* si ritenta alla prossima apertura */ }), 700); }
+async function sincronizza() {
+  const o = oggi(), m = T.quadro(ST, o), g = T.messaggio(ST, o), v = ST.items.filter(i => i.t === 'voglia' && i.s === 'attesa').map(i => ({ id: i.id, n: i.n, c: i.c ? E(i.c) : '', fino: i.fino }));
+  const segnato = ST.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero'));
+  const riga = m.spesiOggi ? `Oggi hai speso ${E(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${E(m.oggiResta)}.` : `Sei oltre di ${E(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.';
+  const d = { d: o, segnato, t: g.t, x: riga, ora: AV.ora, voglie: v }, js = JSON.stringify(d);
+  try { if (js !== giaDati) { await cassetto('dati', d); giaDati = js; } } catch { }
+  const q = v.map(x => x.fino).filter(x => x > Date.now()).sort(), k = JSON.stringify([AV.ora, q, o.slice(0, 7)]);
+  if (k === AV.sinc) return;
+  const i = await iscrizione(); await chiama('/stato', { endpoint: i.endpoint, ora: AV.ora, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, quando: q }); AV.sinc = k; salvaAV();
+}
+const ORE = [[720, '12:00'], [780, '13:00'], [1080, '18:00'], [1140, '19:00'], [1200, '20:00'], [1260, '21:00'], [1320, '22:00']];
+function notifiche() {
+  const bloccate = Notification.permission === 'denied';
+  apri(`<h2 id="dt">Notifiche</h2><p>Ti scrivo in due casi:</p><div><div class="kv"><span><b>Ogni sera, il punto della giornata</b><br><small class="soft">Quanto hai speso e se sei nel budget. Se non hai segnato niente, te lo ricordo.</small></span></div><div class="kv"><span><b>24 ore dopo una voglia</b><br><small class="soft">Ti chiedo se la vuoi ancora.</small></span></div></div>
+  ${bloccate ? '<p class="err">Le notifiche di Tasca sono bloccate. Sbloccale nelle impostazioni del telefono, alla voce notifiche, poi torna qui.</p>' : `<label for="avo">A che ora la sera<select id="avo">${ORE.map(([v, t]) => `<option value="${v}" ${v === AV.ora ? 'selected' : ''}>${t}</option>`).join('')}<option value="" ${AV.ora == null ? 'selected' : ''}>Mai, solo le voglie</option></select></label><button class="p" data-x="ok">${AV.on ? 'Salva orario' : 'Attiva le notifiche'}</button>${AV.on ? '<button data-x="prova">Mandami una prova</button><button data-x="off" style="color:var(--red)">Disattiva</button>' : ''}`}<button data-x="no">Chiudi</button><p class="nota">Il server che ti sveglia conosce solo gli orari. Le tue spese restano nel telefono.</p>`, async (x, b) => {
+    if (x === 'no') { if (!AV.on) { AV.no = true; salvaAV(); disegna(); } return dlg.close(); }
+    const scritta = b.textContent; b.disabled = true; b.textContent = 'Un momento…';
+    try {
+      if (x === 'ok') {
+        const permesso = await Notification.requestPermission(); if (permesso !== 'granted') { errore('Senza il permesso del telefono non posso avvisarti.'); return; }
+        const prima = AV.on; AV.ora = $('avo').value === '' ? null : +$('avo').value; AV.sinc = ''; giaDati = ''; await sincronizza(); AV.on = true; salvaAV(); disegna();
+        if (!prima) return notifiche(); dlg.close(); avvisa('Orario salvato.'); return;
+      }
+      if (x === 'prova') { await cassetto('prova', Date.now()); const i = await iscrizione(), e = await chiama('/prova', { endpoint: i.endpoint }); errore(e.ok ? 'Inviata: arriva tra pochi secondi.' : 'Il telefono non l\'ha accettata. Disattiva e riattiva le notifiche.'); $('derr').style.color = e.ok ? 'var(--sea)' : ''; return; }
+      if (x === 'off') { const i = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (i) { await chiama('/esci', { endpoint: i.endpoint }).catch(() => { }); await i.unsubscribe(); } AV.on = false; AV.no = true; AV.sinc = ''; salvaAV(); disegna(); dlg.close(); avvisa('Notifiche disattivate.'); return; }
+    } catch (e) { errore(e?.stato === 429 ? 'Aspetta qualche secondo e riprova.' : 'Non riesco ad attivarle adesso. Controlla la connessione e riprova.'); }
+    finally { b.disabled = false; b.textContent = scritta; }
+  });
+}
+
 /* ---------- archivio: ogni persona scrive solo nel proprio spazio ---------- */
 const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function archivioMemoria() { const m = new Map(); return { nome: 'memoria', put: async (id, d) => { m.set(id, d); applica(id, d); }, del: async id => { m.delete(id); applica(id, null); } }; }
@@ -187,13 +233,15 @@ function disegna() {
   const m = T.quadro(ST, o);
   $('hero').innerHTML = `<p class="lab">${ST.cfg.nome ? esc(ST.cfg.nome) + ', oggi' : 'Oggi'} puoi spendere</p><p class="big">${E(Math.max(0, m.oggiResta), m.oggiResta >= 10000 ? 0 : undefined)}</p><p class="sub">${m.scoperto > 0 ? `Quello che hai serve tutto per gli impegni del mese: mancano ancora ${E(m.scoperto)}.` : `${m.spesiOggi ? 'Oggi hai già speso ' + E(m.spesiOggi) + '. ' : ''}Hai ${E(m.libero)} liberi per arrivare al ${fineMese(o)}. Spese fisse e fondi sono già tolti.`}</p><button style="margin-top:12px" data-a="spiega">Da dove esce questa cifra?</button>${at.length ? `<div class="shelf">${at.map((f, i) => `<button data-a="vai" data-v="fondi">${esc(f.nome)}<br>${E(T.saldoFondo(ST, f), 0)}${barattolo(f, 'h' + i)}</button>`).join('')}</div>` : '<div style="height:22px"></div>'}`;
   $('vista').innerHTML = ({ oggi: vOggi, mese: vMese, fondi: vFondi, voglie: vVoglie })[vista](o, m);
+  aggiornaAvvisi();
 }
 
 function vOggi(o, m) {
   const g = T.messaggio(ST, o), p = T.percorso(ST, o), w = T.settimana(ST, o), del = ordina(m.spese.filter(i => i.d === o)), zero = ST.items.some(i => i.t === 'zero' && i.d === o);
   const scad = ST.items.filter(i => i.t === 'voglia' && i.s === 'attesa' && i.fino <= Date.now());
   const daSegnare = m.attesa > 0;
-  return `${scad.map(v => `<section><h3>${esc(v.n || 'La voglia di ieri')}: ne hai ancora voglia?</h3><p class="soft">Me l'hai chiesto ${quando(v.d).toLowerCase()}${v.c ? ', costa ' + E(v.c) : ''}. Sono passate 24 ore.</p><div class="row wrap" style="margin-top:12px"><button class="p" data-a="rinuncia" data-id="${esc(v.id)}">Mi è passata</button><button data-a="compra" data-id="${esc(v.id)}">Sì, la compro</button></div></section>`).join('')}<section class="coach"><h2>${esc(g.t)}</h2><p>${esc(g.x)}</p><div class="row wrap" style="margin-top:14px">${chiedi ? '<button class="p" data-a="punto">Fammi il punto</button>' : ''}${parla ? '<button data-a="leggi">Ascolta</button>' : ''}</div></section>
+  const inv = puoAvvisi && suApp && !AV.on && !AV.no && !demo ? '<section><h3>Vuoi che ti avvisi io?</h3><p class="soft" style="margin:4px 0 12px">Il punto della giornata ogni sera, e la domanda dopo 24 ore quando metti in attesa una voglia.</p><button class="p" data-a="notifiche">Attiva le notifiche</button></section>' : '';
+  return `${inv}${scad.map(v => `<section><h3>${esc(v.n || 'La voglia di ieri')}: ne hai ancora voglia?</h3><p class="soft">Me l'hai chiesto ${quando(v.d).toLowerCase()}${v.c ? ', costa ' + E(v.c) : ''}. Sono passate 24 ore.</p><div class="row wrap" style="margin-top:12px"><button class="p" data-a="rinuncia" data-id="${esc(v.id)}">Mi è passata</button><button data-a="compra" data-id="${esc(v.id)}">Sì, la compro</button></div></section>`).join('')}<section class="coach"><h2>${esc(g.t)}</h2><p>${esc(g.x)}</p><div class="row wrap" style="margin-top:14px">${chiedi ? '<button class="p" data-a="punto">Fammi il punto</button>' : ''}${parla ? '<button data-a="leggi">Ascolta</button>' : ''}</div></section>
   ${daSegnare ? `<section class="row wrap"><p class="g">Conto su ${E(m.attesa)} che devono ancora entrare. Quando arrivano, segnali.</p><button data-a="entrata">Registra</button></section>` : ''}
   <section><h2>${m.scoperto > 0 ? `Impegni del mese: mancano ${E(m.scoperto)}` : 'Impegni del mese: tutti coperti'}</h2><p class="soft" style="margin:4px 0 8px">${m.scoperto > 0 ? 'Le prossime entrate vanno prima qui, in quest\'ordine.' : 'I soldi per questi ci sono già: non li conto tra quelli liberi.'}</p>${impegni(m)}</section>
   <section><h2>${p.pronto ? 'Sfizio sbloccato' : 'Verso lo sfizio'}</h2><div class="dots" role="img" aria-label="${p.buoni} giorni buoni su ${p.serve}">${Array.from({ length: p.serve }, (_, i) => `<i class="${i < p.buoni ? 'on' : ''}"></i>`).join('')}</div>${p.pronto ? `<p>${E(p.valore)} tutti per te.</p><button class="p" style="margin-top:12px" data-a="sfizio">Me lo prendo</button>` : `<p class="soft">Una moneta per ogni giorno segnato e dentro la quota. A ${p.serve} monete ti spettano ${E(ST.cfg.sfizio.c)}.</p>`}</section>
@@ -326,10 +374,11 @@ function impostazioni() {
   <h3>Sfizio premio</h3><div class="due">${campo('sfc', 'Quanto €', inE(c.sfizio.c))}<label for="sfg">Ogni<select id="sfg">${[3, 5, 7, 10, 14].map(n => `<option ${n === c.sfizio.giorni ? 'selected' : ''} value="${n}">${n} giorni buoni</option>`).join('')}</select></label></div>
   <label for="ob">Il tuo obiettivo<input id="ob" maxlength="120" value="${esc(c.obiettivo)}"></label>
   <div class="row"><button class="p g" data-x="ok">Salva</button><button data-x="no">Annulla</button></div>
+  ${puoAvvisi ? `<div class="row"><span class="g"><b>Notifiche</b><br><small class="nota">${AV.on ? 'Attive' + (AV.ora != null ? ', la sera alle ' + (ORE.find(x => x[0] === AV.ora)?.[1] || '') : ', solo per le voglie') : 'Spente'}</small></span><button data-x="notif">${AV.on ? 'Cambia' : 'Attiva'}</button></div>` : ''}
   <h3>Copia di sicurezza</h3><p class="nota">${store?.nome === 'locale' ? 'I dati stanno solo in questo telefono. Ogni tanto salva una copia, e usala anche per passare a un telefono nuovo.' : 'Serve per portare i tuoi dati nell\'app sul telefono.'}</p><div class="row wrap">${store?.nome === 'locale' ? '<button data-x="file">Salva copia</button>' : ''}<button data-x="cb">Copia come testo</button><button data-x="ib">Ripristina</button></div>
   <div class="row wrap"><button data-x="copia">Copia tutte le spese</button><span class="nota g">Formato CSV, da incollare in un foglio di calcolo.</span></div>
   ${store?.nome === 'locale' ? '' : '<p class="nota">I tuoi dati stanno nel tuo spazio privato. Quando fai una domanda o chiedi il punto, i numeri necessari vengono letti da Claude per risponderti.</p>'}`, async (x, b) => {
-    if (x === 'tipo') return sceltaTipo(b); if (x === 'ib') return ripristina();
+    if (x === 'tipo') return sceltaTipo(b); if (x === 'ib') return ripristina(); if (x === 'notif') return notifiche();
     if (x === 'cb') { try { await navigator.clipboard.writeText(backup()); b.textContent = 'Copiato'; } catch { errore('Il browser non mi permette di copiare.'); } return; }
     if (x === 'file') return salvaFile();
     if (x === 'tog') return togFondi(); if (x === 'no') return dlg.close();
@@ -413,7 +462,7 @@ function freno(pre = {}) {
 function promemoria(n, c) {
   const t = new Date(Date.now() + 864e5), z = d => d.toISOString().replace(/[-:]|\.\d{3}/g, ''), ora = t.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const u = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Tasca: la voglia di ieri ti è passata?') + '&dates=' + z(t) + '/' + z(new Date(+t + 6e5)) + '&details=' + encodeURIComponent('Apri Tasca e decidi: la compri o ci rinunci?');
-  apri(`<h2 id="dt">Ne riparliamo domani alle ${ora}</h2><p>Ho messo da parte la richiesta: <b>${esc(n)}, ${E(c)}</b>. Per ora i tuoi conti non cambiano.</p><p>Da domani, quando apri Tasca, la prima cosa che vedi è la domanda: <b>«${esc(n)}: ne hai ancora voglia?»</b> Rispondi «Mi è passata» oppure «Sì, la compro».</p><p class="soft">Tasca non può ancora mandarti notifiche da sola. Se vuoi che il telefono ti avvisi, metti il promemoria nel calendario.</p><a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Avvisami con Google Calendar</a><button data-x="no">Bene così</button>`, () => dlg.close());
+  apri(`<h2 id="dt">Ne riparliamo domani alle ${ora}</h2><p>Ho messo da parte la richiesta: <b>${esc(n)}, ${E(c)}</b>. Per ora i tuoi conti non cambiano.</p><p>Da domani, quando apri Tasca, la prima cosa che vedi è la domanda: <b>«${esc(n)}: ne hai ancora voglia?»</b> Rispondi «Mi è passata» oppure «Sì, la compro».</p>${puoAvvisi && AV.on ? '<p><b>A quell\'ora ti arriva anche una notifica.</b> Può tardare di qualche minuto.</p><button class="p" data-x="no">Bene così</button>' : `<p class="soft">${puoAvvisi ? 'Se vuoi che il telefono ti avvisi, attiva le notifiche.' : 'Qui le notifiche non ci sono: funzionano nell\'app installata sul telefono. Intanto puoi mettere il promemoria nel calendario.'}</p>${puoAvvisi ? '<button class="p" data-x="av">Attiva le notifiche</button>' : `<a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Avvisami con Google Calendar</a>`}<button data-x="no">Bene così</button>`}`, x => x === 'av' ? notifiche() : dlg.close());
 }
 function dopoRinuncia(c) {
   const at = T.fondiAttivi(ST.cfg);
@@ -539,6 +588,7 @@ document.addEventListener('click', async e => {
     case 'modF': return voceFissa(i);
     case 'elencate': { if (await salva('config', { ...ST.cfg, fisse: 0 })) avvisa('Fatto. Da ora tengo da parte solo le voci che hai scritto.'); return; }
     case 'installa': return installa();
+    case 'notifiche': return notifiche();
     case 'zero': b.disabled = true; if (await aggiungi({ t: 'zero', d: oggi() })) avvisa('Zero spese oggi. Segnato.'); return;
     case 'sfizio': { const p = T.percorso(ST, oggi()); return chiediImporto('Il tuo sfizio', `Hai fino a ${E(p.valore)}. Te lo sei guadagnato: scegli qualcosa che ti fa piacere davvero.`, { c: p.valore, n: '' }, async (c, n) => { if (c > p.valore) { errore(`Lo sfizio arriva a ${E(p.valore)}. Per il resto registra una spesa normale.`); return false; } return !!await aggiungi({ t: 'spesa', sf: true, c, n: n || 'Il mio sfizio', k: T.categoria(n) || 'svago', d: oggi() }); }); }
     case 'mm': ymVis = T.piuMesi(ymVis, +d.n); if (ymVis > oggi().slice(0, 7)) ymVis = oggi().slice(0, 7); return disegna();
@@ -568,7 +618,7 @@ function avviaDemo() {
 }
 
 /* ---------- app sul telefono (solo fuori da Claude) ---------- */
-let invito = null; const suApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let invito = null; 
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; });
 function installa() {
   if (invito) { invito.prompt(); invito = null; return; }
@@ -578,6 +628,7 @@ function installa() {
 if (!window.claude) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   if (suApp) navigator.storage?.persist?.();
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'oggi' && ST.cfg?.partenza) { if (dlg.open) dlg.close(); vai('oggi'); } });
 }
 globalThis.TascaApp = { ST, avviaDemo };
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ f: inp.value })); hot?.ready?.(d => { if (d?.f) { inp.value = d.f; bottoni(); } });
