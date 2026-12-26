@@ -1,11 +1,12 @@
 importScripts('logica.js', 'sinc.js');
 /* Prima la rete, così gli aggiornamenti arrivano subito; senza rete, l'ultima copia salvata. */
-const N = 'tasca-9', F = ['./', 'index.html', 'logica.js', 'sinc.js', 'manifest.webmanifest', 'icona-192.png'];
-self.addEventListener('install', e => e.waitUntil(caches.open(N).then(c => c.addAll(F)).then(() => self.skipWaiting())));
+const N = 'tasca-10', F = ['./', 'index.html', 'logica.js', 'sinc.js', 'manifest.webmanifest', 'icona-192.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(N).then(c => c.addAll(F.map(x => new Request(x, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('tasca-') && x !== N).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || !(u.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(u.host))) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(N).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./'))));
+  // sempre la versione appena pubblicata: la memoria del browser potrebbe mescolare file vecchi e nuovi
+  e.respondWith((u.origin === location.origin ? fetch(u.href, { cache: 'no-cache' }) : fetch(e.request)).then(r => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(N).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./'))));
 });
 
 /* ---------- notifiche ---------- */
