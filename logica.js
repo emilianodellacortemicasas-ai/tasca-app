@@ -265,6 +265,8 @@
   const fermo = l => l.filter(i => i.v != null).sort((a, b) => (b.at || 0) - (a.at || 0) || b.d.localeCompare(a.d))[0];
   const puntoFermo = (st, d) => fermo(st.items.filter(i => i.t === 'rett' && (!d || i.d <= d)));
   const nelSaldo = (st, i) => { const A = puntoFermo(st); return !!i.gia || i.d < st.cfg.partenza.d || !!(A && !dopoDi(i, A)); };
+  // spesa di tutti i giorni che ha fatto scendere il saldo: se era gia' compresa nella cifra scritta a mano non conta due volte
+  const scala = (st, i, d) => { const A = puntoFermo(st, d); return viva(i) && !i.gia && i.d >= st.cfg.partenza.d && (!A || dopoDi(i, A)); };
   function soldi(st, d) {
     const P = st.cfg.partenza, A = puntoFermo(st, d);
     return st.items.reduce((t, i) => SEGNO[i.t] && i.v == null && !i.gia && i.d >= P.d && i.d <= d && (!A || dopoDi(i, A)) ? t + SEGNO[i.t] * i.c : t, A ? A.v : P.cassa);
@@ -300,7 +302,7 @@
   function stato(st, d, prima) {
     const { cfg } = st, P = cfg.partenza, ym = d.slice(0, 7), H = finoA(st, d), mIni = P.d.slice(0, 7);
     const val = st.items.filter(i => SEGNO[i.t] && i.d >= P.d && (i.d < d || (i.d === d && !(prima && viva(i)))));
-    const cassa = soldi(st, d) + (prima ? somma(st.items.filter(i => i.d === d && viva(i))) : 0);
+    const cassa = soldi(st, d) + (prima ? somma(st.items.filter(i => i.d === d && scala(st, i, d))) : 0);
     const di = m => val.filter(i => i.d.slice(0, 7) === m), mio = di(ym), elenco = st.items.filter(i => i.t === 'fissa');
     const pagataIn = (v, m) => di(m).some(i => i.r === v.id) || (m === mIni && v.g < +P.d.slice(8));
     const voci = elenco.map(v => ({ ...v, pagata: pagataIn(v, ym) }));
@@ -316,14 +318,7 @@
       const pezzo = Math.round(senzaNome * (m === ym ? parte : H >= fineM(m) ? 1 : 0)); serveFisse += pezzo; if (m === ym) dopoFisse += senzaNome - pezzo; else if (senzaNome > pezzo) poi = { m, c: senzaNome - pezzo };
     }
     const impegni = [{ id: 'fisse', nome: 'Spese previste', serve: serveFisse, fatto: somma(mio.filter(fissa)), dopo: dopoFisse }];
-    const pm = piuMesi(ym, -1), quotaDi = (f, m) => m < mIni || (m === mIni && P.fondiFatti) ? 0 : quotaMese(cfg, f, m);
-    for (const f of fondiAttivi(cfg)) {
-      const suoi = l => l.filter(i => i.t === 'fondo' && i.f === f.id), q = quotaDi(f, ym), ora = Math.round(q * parte), versato = somma(suoi(mio).filter(i => i.c > 0));   // se poi ne togli una parte, quella torna libera
-      const arretrato = cfg.quote?.[ym]?.[f.id] != null ? 0 : Math.max(0, quotaDi(f, pm) - somma(suoi(di(pm)).filter(i => i.c > 0)));   // non versato il mese scorso: conta finché non scrivi le cifre nuove
-      let futuri = 0; for (let m = piuMesi(ym, 1); fineM(m) <= H; m = piuMesi(m, 1)) futuri += quotaDi(f, m);
-      const serve = Math.min(ora + arretrato, Math.max(0, ora + arretrato - versato)) + futuri;
-      impegni.push({ id: f.id, nome: f.nome, serve, fatto: Math.max(0, versato), dopo: Math.max(0, Math.min(q - ora, q + arretrato - Math.max(0, versato) - (serve - futuri))), arretrato: Math.min(arretrato, serve) });
-    }
+    // i fondi non stanno qui: quanto si vorrebbe mettere e' solo un'idea. Escono dal saldo quando la persona dice di averli messi.
     const entrato = somma(mio.filter(i => i.t === 'entrata'));
     const attesa = cfg.tipo === 'fissa' && ym !== mIni && !cfg.incassi?.length && !(cfg.fino && H === cfg.fino.a) ? Math.max(0, (cfg.entrata || 0) - entrato) : 0;
     let c = Math.max(0, cassa + attesa);
@@ -338,8 +333,8 @@
   }
   function quadro(st, oggi) {
     const m = mese(st, oggi.slice(0, 7)), s = stato(st, oggi), q = stato(st, oggi, true).quota;
-    const spesiOggi = somma(m.spese.filter(i => i.d === oggi && viva(i)));
-    return { ...m, ...s, resta: s.libero, quotaOggi: q, spesiOggi, oggiResta: q - spesiOggi };
+    const spesiOggi = somma(m.spese.filter(i => i.d === oggi && viva(i))), scalati = somma(m.spese.filter(i => i.d === oggi && scala(st, i, oggi)));
+    return { ...m, ...s, resta: s.libero, quotaOggi: q, spesiOggi, scalati, oggiResta: q - scalati };
   }
   /* Quale voce fissa sta pagando questa spesa? */
   function trovaFissa(st, n) {
@@ -368,7 +363,7 @@
   /* Giorno buono: hai registrato qualcosa (o "zero spese") e sei rimasto nella quota di quel giorno. */
   function giornoBuono(st, d) {
     if (d < st.cfg.inizio || !st.items.some(i => i.d === d && (i.t === 'spesa' || i.t === 'zero'))) return false;
-    const l = st.items.filter(i => i.d === d && viva(i) && !i.sf), q = stato(st, d, true).quota;
+    const l = st.items.filter(i => i.d === d && scala(st, i, d) && !i.sf), q = stato(st, d, true).quota;
     // con la quota a zero non si chiede l'impossibile: basta non fare spese evitabili
     return q > 0 ? somma(l) <= q : !l.some(i => evitabile(st, i).si);
   }
@@ -396,14 +391,14 @@
   /* Il messaggio del giorno: sempre un dato vero, mai un complimento a vuoto. */
   function messaggio(st, oggi) {
     const m = quadro(st, oggi), p = percorso(st, oggi), w = settimana(st, oggi), dom = m.giorniMancanti > 1 ? Math.max(0, Math.floor(m.libero / (m.giorniMancanti - 1))) : null;
-    if (m.scoperto > 0) return { tono: 'attento', t: `Mancano ${euro(m.scoperto)} per coprire gli impegni`, x: `Quello che hai va prima a spese previste e fondi. Le prossime entrate chiudono questo buco; fino ad allora solo spese necessarie.` };
-    if (m.oggiResta < 0) return { tono: 'attento', t: 'Oggi sei andato un po\' oltre', x: `${euro(-m.oggiResta)} in più della quota di oggi. Impegni e fondi sono salvi${dom != null ? `: da domani la quota è ${euro(dom)} al giorno` : ''}.` };
+    if (m.scoperto > 0) return { tono: 'attento', t: `Mancano ${euro(m.scoperto)} per le spese previste`, x: `Sul conto hai ${euro(m.cassa)}, le spese previste da pagare entro il ${giorno(m.fino)} sono ${euro(m.daCoprire)}. Se la cifra è troppo alta, modificala.` };
+    if (m.oggiResta < 0) return { tono: 'neutro', t: `Oggi hai speso ${euro(m.scalati)}`, x: `Sul conto restano ${euro(m.cassa)}.${dom != null ? ` Da domani sono circa ${euro(dom)} al giorno fino al ${giorno(m.fino)}.` : ''}` };
     if (p.pronto) return { tono: 'festa', t: 'Te lo sei guadagnato', x: `${p.serve} giorni nel budget: hai ${euro(p.valore)} per uno sfizio, senza sensi di colpa. Ci stanno nel budget del mese.` };
-    if (p.serie >= 3) return { tono: 'bene', t: `Stai andando bene: ${p.serie} giorni di fila`, x: `Sei dentro la quota da ${p.serie} giorni. Oggi hai ancora ${euro(m.oggiResta)}.` };
+    if (p.serie >= 3) return { tono: 'bene', t: `Stai andando bene: ${p.serie} giorni di fila`, x: `Spendi meno della media da ${p.serie} giorni. Oggi hai ancora ${euro(m.oggiResta)}.` };
     if (w.confrontabile && w.prima.c > w.ora.c && w.prima.c > 0) return { tono: 'bene', t: 'Meglio della settimana scorsa', x: `Spese evitabili: ${euro(w.ora.c)} contro ${euro(w.prima.c)} a questo punto della settimana scorsa.` };
     if (w.ora.n >= 3) return { tono: 'attento', t: `${w.ora.n} spese evitabili questa settimana`, x: `In tutto ${euro(w.ora.c)}. Scegline una sola da saltare nei prossimi giorni: basta quella.` };
     if (p.serie > 0) return { tono: 'bene', t: 'Ieri sei rimasto nel budget', x: `Ancora ${Math.max(1, p.serve - p.buoni)} ${p.serve - p.buoni === 1 ? 'giorno buono' : 'giorni buoni'} e ti sblocchi uno sfizio da ${euro(st.cfg.sfizio.c, 0)}.` };
-    return { tono: 'neutro', t: m.spesiOggi ? 'Sei dentro la quota di oggi' : 'Oggi si parte puliti', x: `Hai ${euro(m.resta)} per ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}, fino al ${giorno(m.fino)}.` };
+    return { tono: 'neutro', t: m.spesiOggi ? 'Oggi tutto nella norma' : 'Oggi si parte puliti', x: `Hai ${euro(m.resta)} per ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}, fino al ${giorno(m.fino)}.` };
   }
 
   /* Il premio: scatta la mattina dopo l'ultimo giorno buono che mancava, e si ripete dopo 3 e 7 giorni se non lo prendi. */
@@ -418,7 +413,7 @@
   function avvisi(st, ora = Date.now()) {
     const o = iso(new Date(ora)), m = quadro(st, o), g = messaggio(st, o), pr = premio(st, o);
     const voglie = st.items.filter(i => i.t === 'voglia' && i.s === 'attesa').map(i => ({ id: i.id, n: i.n, c: i.c ? euro(i.c) : '', fino: i.fino }));
-    const riga = m.spesiOggi ? `Oggi hai speso ${euro(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${euro(m.oggiResta)}.` : `Sei oltre di ${euro(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.', nuovo = daAggiornare(st.cfg, o.slice(0, 7)) ? ' È un mese nuovo: aggiorna spese previste e fondi.' : '';
+    const riga = m.spesiOggi ? `Oggi hai speso ${euro(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${euro(m.oggiResta)}.` : `Sul conto restano ${euro(m.cassa)}.`) : 'Oggi nessuna spesa di tutti i giorni.', nuovo = daAggiornare(st.cfg, o.slice(0, 7)) ? ' È un mese nuovo: aggiorna spese previste e fondi.' : '';
     return { segnato: st.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero')), sera: { t: g.t, x: riga + nuovo }, voglie,
       premio: pr && { ...pr, t: `${pr.serve} giorni nel budget: puoi premiarti`, x: `Hai ${euro(pr.valore)} per uno sfizio, senza sensi di colpa.${st.cfg.obiettivo ? ` Il tuo obiettivo resta al sicuro: ${st.cfg.obiettivo}.` : ''}` },
       quando: [...voglie.map(v => v.fino), ...(pr ? pr.quando : [])].filter(x => x > ora).sort((a, b) => a - b) };
