@@ -363,7 +363,7 @@ function vFondi(o, m) {
   return `<section><h2>Spese previste di ${mm}</h2><p class="big" style="font-size:52px;margin:10px 0 6px">${E(tot)}</p>
   <div class="barra"><i style="width:${tot ? Math.min(100, pag / tot * 100) : 0}%"></i></div><p style="margin-top:8px">${pag > tot ? `Pagati ${E(pag)}: <b style="color:var(--red)">${E(pag - tot)} più del previsto</b>, presi dai soldi liberi.` : `Pagati ${E(pag)}, ne restano <b>${E(tot - pag)}</b>.`}</p>
   <p class="soft" style="margin-top:6px">È un totale teorico: non devi elencare niente. Quando dici cosa hai pagato, per esempio «bolletta luce 80 euro» o «imprevisto caldaia 120 euro», lo scalo da qui.</p>
-  <button class="p" style="margin-top:12px" data-a="previste">Cambia il totale di ${mm}</button>
+  <div class="row wrap" style="margin-top:12px"><button class="p" data-a="previste">Cambia il totale di ${mm}</button><button data-a="nuovaF">Aggiungi una scadenza</button></div>
   ${m.voci.length ? `<details style="margin-top:14px"><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600">Che si ripetono ogni mese: ${m.voci.length}, ${E(sf)}</summary>${[...m.voci].sort((a, b) => a.g - b.g).map(v => `<button class="sp" data-a="modF" data-id="${esc(v.id)}"><span class="g">${esc(v.n)}<small>il ${v.g} ${v.pagata ? '<span class="tag ok">Pagata</span>' : ''}</small></span><b>${E(v.c)}</b></button>`).join('')}<p class="soft" style="margin-top:8px">Sono già dentro il totale.</p></details>` : ''}</section>
   <section><h2>I tuoi fondi</h2><p class="soft" style="margin-top:4px">La quota del mese è già tolta dai soldi liberi. Qui segni quando sposti davvero i soldi: Tasca non tocca il tuo conto.</p>
   ${at.map((f, i) => { const s = T.saldoFondo(ST, f), nel = T.somma(ST.items.filter(x => x.t === 'fondo' && x.f === f.id && x.d.slice(0, 7) === m.ym)), man = (f.meta || 0) - s;
@@ -406,6 +406,8 @@ const leggiGiorni = () => [...new Set(($('inca').value.match(/\d+/g) || []).map(
 const campoGiorni = c => `<label for="inca">In che giorni del mese ti arrivano i soldi<input id="inca" inputmode="text" autocomplete="off" value="${(c.incassi || []).join(', ')}" placeholder="Es. 10, 15, 27"><small>Il giorno in cui arrivano sul conto, non quello in cui fai la fattura. Vuoto: calcolo fino a fine mese.</small></label>`;
 /* Prudenza: ciò che resta da pagare dopo la data conta su soldi non ancora arrivati */
 const rinvio = m => m.rimandati > 0 ? `<p class="av" style="margin:0">Entro fine mese servono ancora <b>${E(m.rimandati)}</b> per spese previste e fondi: conto che li coprano i prossimi incassi. Se non sei sicuro che arrivino, scegli una data più lontana.</p>` : '';
+const nomeM = m => nomeMese(m).split(' ')[0].toLowerCase();
+const rinvioPoi = m => m.poi ? `<p class="av" style="margin:0;background:var(--pan)">Le spese previste di ${nomeM(m.poi.m)} (<b>${E(m.poi.c)}</b>) non le tolgo da questi soldi: le copre l'incasso del ${T.giorno(m.fino)}. Se qualcosa scade prima, segnalo così lo metto da parte.</p><button data-x="scad">Ho una scadenza prima del ${T.giorno(m.fino)}</button>` : '';
 /* Fino a quando devono bastare */
 function periodo() {
   const o = oggi(), c = ST.cfg, H = T.finoA(ST, o); let scelta = '';
@@ -461,9 +463,9 @@ function spiega() {
   ${m.attesa ? riga('Stipendio in arrivo', m.attesa, '+') : ''}
   ${m.impegni.filter(x => x.serve).map(x => riga(esc(x.nome), x.serve, '−', x.id === 'fisse' ? `da pagare entro il ${T.giorno(m.fino)}${m.scadenze.length ? ': ' + m.scadenze.slice(0, 6).map(v => esc(v.n) + ' ' + E(v.c)).join(', ') : ''}` : x.dopo ? `la parte di adesso; altri ${E(x.dopo)} dai prossimi incassi` : x.arretrato ? `compresi ${E(x.arretrato)} del mese scorso non ancora versati` : 'quota ancora da versare')).join('')}
   <div class="kv" style="font-size:19px"><span><b>${m.libero < 0 ? 'Ti mancano' : 'Soldi liberi'}</b></span><b style="color:${m.libero < 0 ? 'var(--red)' : 'var(--sea)'}">${E(Math.abs(m.libero))}</b></div></div>
-  <p>${m.libero > 0 ? `Devono bastarti fino al ${T.giorno(m.fino)} compreso: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Divisi in parti uguali fanno <b>${E(m.quotaOggi)} per oggi</b>${m.spesiOggi ? `, e ne hai già usati ${E(m.spesiOggi)}` : ''}. Se oggi spendi meno, da domani ne hai di più.` : 'Finché non entra altro, ogni euro speso in più lo togli a questi impegni.'}</p>${rinvio(m)}
+  <p>${m.libero > 0 ? `Devono bastarti fino al ${T.giorno(m.fino)} compreso: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Divisi in parti uguali fanno <b>${E(m.quotaOggi)} per oggi</b>${m.spesiOggi ? `, e ne hai già usati ${E(m.spesiOggi)}` : ''}. Se oggi spendi meno, da domani ne hai di più.` : 'Finché non entra altro, ogni euro speso in più lo togli a questi impegni.'}</p>${rinvio(m)}${rinvioPoi(m)}
   <button class="p" data-x="no">Ho capito</button><button data-x="per">Cambia la data</button><button data-x="saldo">Il mio saldo vero è diverso</button>`, x => {
-    if (x === 'no') return dlg.close(); if (x === 'per') return periodo();
+    if (x === 'no') return dlg.close(); if (x === 'per') return periodo(); if (x === 'scad') return voceFissa();
     chiediImporto('Correggi il saldo', 'Scrivi quanti soldi hai adesso, conto più contanti, senza i fondi. Allineo i conti senza cancellare le spese.', { c: Math.max(0, m.cassa) }, async v => { const d = v - T.quadro(ST, oggi()).cassa; if (d && !await aggiungi({ t: 'rett', c: d, d: oggi(), n: 'Correzione saldo' })) return false; });
   });
 }
@@ -475,8 +477,8 @@ function previste() {
   });
 }
 function voceFissa(v) {
-  apri(`<h2 id="dt">${v ? 'Modifica voce fissa' : 'Nuova voce fissa'}</h2><label for="fn">Cosa<input id="fn" maxlength="60" value="${esc(v?.n || '')}" placeholder="Es. Netflix"></label><div class="due">${campo('fc', 'Quanto al mese €', inE(v?.c))}<label for="fg">Giorno del mese<select id="fg">${Array.from({ length: 31 }, (_, i) => `<option ${i + 1 === (v?.g || +oggi().slice(8)) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
-  <p class="nota">Ogni mese tengo da parte questa cifra. Quando la pagano dal conto dimmelo a voce, con lo stesso nome: la segno pagata.</p>
+  apri(`<h2 id="dt">${v ? 'Modifica voce fissa' : 'Nuova scadenza'}</h2><label for="fn">Cosa<input id="fn" maxlength="60" value="${esc(v?.n || '')}" placeholder="Es. Netflix"></label><div class="due">${campo('fc', 'Quanto al mese €', inE(v?.c))}<label for="fg">Giorno del mese<select id="fg">${Array.from({ length: 31 }, (_, i) => `<option ${i + 1 === (v?.g || +oggi().slice(8)) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
+  <p class="nota">Si ripete ogni mese ed è compresa nel totale previsto. La metto da parte prima che scada; quando la paghi dimmelo a voce con lo stesso nome.</p>
   <div class="row"><button class="p g" data-x="ok">Salva</button>${v ? '<button data-x="del" style="color:var(--red)">Elimina</button>' : ''}<button data-x="no">Annulla</button></div>`, async x => {
     if (x === 'no') return dlg.close(); if (x === 'del') { dlg.close(); return togli(v.id); }
     const n = $('fn').value.trim(), c = leggiC('fc'); if (!n || !c) return errore('Servono nome e importo.');
