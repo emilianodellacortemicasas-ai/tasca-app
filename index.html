@@ -25,7 +25,7 @@ section{padding:26px 0;border-bottom:1px solid var(--line)}section:last-child{bo
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<script src="logica.js"></script>
+<script src="logica.js"></script><script src="sinc.js"></script>
 </head>
 <body>
 
@@ -60,6 +60,7 @@ section{padding:26px 0;border-bottom:1px solid var(--line)}section:last-child{bo
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border-radius:22px;padding:0 14px}.chips button[aria-pressed=true]{background:var(--btn);color:var(--btnk)}
 button.op{display:block;width:100%;text-align:left;padding:13px 16px;line-height:1.35}button.op small{display:block;font-weight:400;font-size:15px;margin-top:3px;opacity:.86}
 .pd{display:grid;gap:4px;margin-top:12px}.pd .barra{height:22px;border-radius:11px;margin:0}.pd .barra i{border-radius:11px;background:#ffcf33}.pd b{font-size:17px}
+.giorno{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:22px 0 6px;border-bottom:2px solid var(--ink)}.giorno b{white-space:nowrap}.sp q{display:block;color:var(--soft);font-size:14px;font-style:italic}.cod{font:700 clamp(19px,6.2vw,28px)/1.3 Gabarito,sans-serif;letter-spacing:.03em;white-space:nowrap;text-align:center;background:var(--sun);color:var(--sunk);border-radius:16px;padding:16px 8px;user-select:all}
 a.bt{display:grid;place-items:center;min-height:48px;border-radius:14px;background:var(--btn);color:var(--btnk);font-weight:600;text-decoration:none;padding:0 16px}
 .av{background:var(--redbg);padding:14px;border-radius:14px;margin-top:14px}
 </style>
@@ -70,7 +71,7 @@ a.bt{display:grid;place-items:center;min-height:48px;border-radius:14px;backgrou
 #dock form{display:flex;gap:8px}#frase{border-radius:26px;background:var(--pan);border-color:transparent;min-height:52px;padding-inline:18px}
 #mic,#invia{flex:none;width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;background:#e5402a;color:#fff}
 #mic.on{animation:pu 1.1s infinite}@keyframes pu{50%{box-shadow:0 0 0 12px rgb(229 64 42/.25)}}
-nav{display:flex;margin-top:6px}nav button{flex:1;background:none;border-radius:10px;padding:0 4px;color:var(--soft)}nav button[aria-current=page]{color:var(--ink);box-shadow:inset 0 -3px 0 #e5402a;border-radius:0}
+nav{display:flex;margin-top:6px}nav button{flex:1 1 auto;background:none;border-radius:10px;padding:0 3px;font-size:15px;color:var(--soft)}nav button[aria-current=page]{color:var(--ink);box-shadow:inset 0 -3px 0 #e5402a;border-radius:0}
 #esito{max-height:46vh;overflow:auto;background:var(--sun);color:var(--sunk);border-radius:20px;padding:14px 16px;margin-bottom:10px}
 #esito .riga{padding:8px 0;border-bottom:1px solid rgb(42 16 48/.18)}#esito button{background:rgb(42 16 48/.1);color:var(--sunk)}#esito .chiudi{float:right;min-height:36px;background:none;padding:0 4px;text-decoration:underline}
 #esito p{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -78,7 +79,7 @@ nav{display:flex;margin-top:6px}nav button{flex:1;background:none;border-radius:
 <div id="dock"><div class="w">
   <div id="esito" role="status" hidden></div>
   <form id="f"><input id="frase" autocomplete="off" enterkeyhint="send" aria-label="Dimmi una spesa o fammi una domanda" placeholder="Colazione 3 euro e 50"><button type="button" id="mic" aria-label="Detta"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="7.5" y="2" width="7" height="11" rx="3.5"/><path d="M4 10.5a7 7 0 0 0 14 0M11 17.5V20"/></svg></button><button id="invia" aria-label="Invia" hidden><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 18V4M5 10l6-6 6 6"/></svg></button></form>
-  <nav id="nav"><button data-v="oggi">Oggi</button><button data-v="mese">Mese</button><button data-v="fondi">Impegni</button><button data-v="voglie">Voglie</button></nav>
+  <nav id="nav"><button data-v="oggi">Oggi</button><button data-v="mese">Mese</button><button data-v="archivio">Archivio</button><button data-v="fondi">Impegni</button><button data-v="voglie">Voglie</button></nav>
 </div></div>
 
 <style>
@@ -103,11 +104,11 @@ const colF = f => COL[f.id] || '#c77700';
 
 /* ---------- notifiche: il server conosce solo gli orari, il testo lo scrive il telefono ---------- */
 const suApp = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
-const AVV = 'https://tasca-avvisi.emilianodc-myedu.workers.dev';
+const S = globalThis.TascaSinc;
 const puoAvvisi = !window.claude && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let AV = { on: false, ora: 1260, no: false, sinc: '' }; try { AV = { ...AV, ...JSON.parse(localStorage.getItem('tasca-avvisi') || '{}') }; } catch { }
 const salvaAV = () => { try { localStorage.setItem('tasca-avvisi', JSON.stringify(AV)); } catch { } };
-const chiama = async (via, b) => { const x = await fetch(AVV + via, b ? { method: 'POST', body: JSON.stringify(b) } : undefined), j = await x.json(); if (!x.ok) throw Object.assign(new Error(j.errore), { stato: x.status }); return j; };
+const chiama = (via, b) => S.chiama(via, b || {});
 const cassetto = (k, v) => new Promise((ok, no) => { const a = indexedDB.open('tasca-avvisi', 1); a.onupgradeneeded = () => a.result.createObjectStore('k'); a.onerror = () => no(a.error); a.onsuccess = () => { const t = a.result.transaction('k', 'readwrite'); t.objectStore('k').put(v, k); t.oncomplete = () => { a.result.close(); ok(); }; t.onerror = () => no(t.error); }; });
 async function iscrizione() {
   const reg = await navigator.serviceWorker.ready; let i = await reg.pushManager.getSubscription();
@@ -118,20 +119,16 @@ async function iscrizione() {
 let attesaAv = 0, giaDati = '';
 function aggiornaAvvisi() { if (!puoAvvisi || !AV.on || demo || !ST.cfg?.partenza) return; clearTimeout(attesaAv); attesaAv = setTimeout(() => sincronizza().catch(() => { /* si ritenta alla prossima apertura */ }), 700); }
 async function sincronizza() {
-  const o = oggi(), m = T.quadro(ST, o), g = T.messaggio(ST, o), v = ST.items.filter(i => i.t === 'voglia' && i.s === 'attesa').map(i => ({ id: i.id, n: i.n, c: i.c ? E(i.c) : '', fino: i.fino }));
-  const segnato = ST.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero'));
-  const riga = m.spesiOggi ? `Oggi hai speso ${E(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${E(m.oggiResta)}.` : `Sei oltre di ${E(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.';
-  const d = { d: o, segnato, t: g.t, x: riga, ora: AV.ora, voglie: v }, js = JSON.stringify(d);
-  try { if (js !== giaDati) { await cassetto('dati', d); giaDati = js; } } catch { }
-  const q = v.map(x => x.fino).filter(x => x > Date.now()).sort(), k = JSON.stringify([AV.ora, q, o.slice(0, 7)]);
-  if (k === AV.sinc) return;
-  const i = await iscrizione(); await chiama('/stato', { endpoint: i.endpoint, ora: AV.ora, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, quando: q }); AV.sinc = k; salvaAV();
+  const a = T.avvisi(ST), d = { r: store.registro(), ora: AV.ora, cod: SI.cod }, js = JSON.stringify(d);
+  try { if (js !== giaDati) { await cassetto('stato', d); giaDati = js; } } catch { }
+  const k = JSON.stringify([AV.ora, a.quando, oggi().slice(0, 7)]); if (k === AV.sinc) return;
+  const i = await iscrizione(); await chiama('/stato', { endpoint: i.endpoint, ora: AV.ora, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, quando: a.quando }); AV.sinc = k; salvaAV();
 }
 const ORE = [[720, '12:00'], [780, '13:00'], [1080, '18:00'], [1140, '19:00'], [1200, '20:00'], [1260, '21:00'], [1320, '22:00']];
 function notifiche() {
   const bloccate = Notification.permission === 'denied';
-  apri(`<h2 id="dt">Notifiche</h2><p>Ti scrivo in due casi:</p><div><div class="kv"><span><b>Ogni sera, il punto della giornata</b><br><small class="soft">Quanto hai speso e se sei nel budget. Se non hai segnato niente, te lo ricordo.</small></span></div><div class="kv"><span><b>24 ore dopo una voglia</b><br><small class="soft">Ti chiedo se la vuoi ancora.</small></span></div></div>
-  ${bloccate ? '<p class="err">Le notifiche di Tasca sono bloccate. Sbloccale nelle impostazioni del telefono, alla voce notifiche, poi torna qui.</p>' : `<label for="avo">A che ora la sera<select id="avo">${ORE.map(([v, t]) => `<option value="${v}" ${v === AV.ora ? 'selected' : ''}>${t}</option>`).join('')}<option value="" ${AV.ora == null ? 'selected' : ''}>Mai, solo le voglie</option></select></label><button class="p" data-x="ok">${AV.on ? 'Salva orario' : 'Attiva le notifiche'}</button>${AV.on ? '<button data-x="prova">Mandami una prova</button><button data-x="off" style="color:var(--red)">Disattiva</button>' : ''}`}<button data-x="no">Chiudi</button><p class="nota">Il server che ti sveglia conosce solo gli orari. Le tue spese restano nel telefono.</p>`, async (x, b) => {
+  apri(`<h2 id="dt">Notifiche</h2><p>Ti scrivo in tre casi:</p><div><div class="kv"><span><b>Ogni sera, il punto della giornata</b><br><small class="soft">Quanto hai speso e se sei nel budget. Se non hai segnato niente, te lo ricordo.</small></span></div><div class="kv"><span><b>24 ore dopo una voglia</b><br><small class="soft">Ti chiedo se la vuoi ancora.</small></span></div><div class="kv"><span><b>Quando ti sei guadagnato il premio</b><br><small class="soft">Ogni ${ST.cfg.sfizio.giorni} giorni nel budget, la mattina dopo: puoi toglierti uno sfizio da ${E(ST.cfg.sfizio.c)}. Se non lo prendi te lo ricordo dopo 3 e 7 giorni.</small></span></div></div>
+  ${bloccate ? '<p class="err">Le notifiche di Tasca sono bloccate. Sbloccale nelle impostazioni del telefono, alla voce notifiche, poi torna qui.</p>' : `<label for="avo">A che ora la sera<select id="avo">${ORE.map(([v, t]) => `<option value="${v}" ${v === AV.ora ? 'selected' : ''}>${t}</option>`).join('')}<option value="" ${AV.ora == null ? 'selected' : ''}>Mai, solo voglie e premi</option></select></label><button class="p" data-x="ok">${AV.on ? 'Salva orario' : 'Attiva le notifiche'}</button>${AV.on ? '<button data-x="prova">Mandami una prova</button><button data-x="off" style="color:var(--red)">Disattiva</button>' : ''}`}<button data-x="no">Chiudi</button><p class="nota">Il server che ti sveglia conosce solo gli orari, mai le tue spese.</p>`, async (x, b) => {
     if (x === 'no') { if (!AV.on) { AV.no = true; salvaAV(); disegna(); } return dlg.close(); }
     const scritta = b.textContent; b.disabled = true; b.textContent = 'Un momento…';
     try {
@@ -150,11 +147,73 @@ function notifiche() {
 /* ---------- archivio: ogni persona scrive solo nel proprio spazio ---------- */
 const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function archivioMemoria() { const m = new Map(); return { nome: 'memoria', put: async (id, d) => { m.set(id, d); applica(id, d); }, del: async id => { m.delete(id); applica(id, null); } }; }
+/* Ogni voce ha l'ora dell'ultima modifica: serve a unire telefono e computer senza perdere niente */
 function archivioLocale() {
-  const K = 'tasca-v1'; let m = {};
-  try { m = JSON.parse(localStorage.getItem(K) || '{}'); } catch { }
-  const salva = () => { try { localStorage.setItem(K, JSON.stringify(m)); } catch { avvisa('Questo browser non mi lascia salvare i dati.'); } };
-  return { nome: 'locale', carica: () => Object.entries(m), put: async (id, d) => { m[id] = d; salva(); applica(id, d); }, del: async id => { delete m[id]; salva(); applica(id, null); } };
+  const K = 'tasca-v1', KT = 'tasca-tempi'; let R = {}, ult = 0;
+  const leggi = () => { let m = {}, t = {}; try { m = JSON.parse(localStorage.getItem(K) || '{}'); t = JSON.parse(localStorage.getItem(KT) || '{}'); } catch { } const o = {}; for (const id in m) o[id] = [t[id] || m[id]?.at || 1, m[id]]; for (const id in t) if (!(id in m)) o[id] = [t[id], null]; return o; };
+  const scrivi = () => {
+    S.unisci(R, leggi());                                     // un'altra scheda aperta può aver scritto nel frattempo
+    const m = {}, t = {}; for (const [id, [u, d]] of Object.entries(R)) { t[id] = u; if (d) m[id] = d; }
+    try { localStorage.setItem(K, JSON.stringify(m)); localStorage.setItem(KT, JSON.stringify(t)); } catch { avvisa('Questo browser non mi lascia salvare i dati.'); }
+  };
+  const ora = () => ult = Math.max(Date.now(), ult + 1), conta = () => { for (const id in R) ult = Math.max(ult, R[id][0]); };
+  R = leggi(); conta();
+  const metti = (id, d) => { R[id] = [ora(), d]; scrivi(); applica(id, d); sporca(); };
+  const mostraTutto = () => { const x = S.inStato(R); ST.cfg = x.cfg; ST.items = x.items; };
+  addEventListener('storage', e => { if (e.key === KT && !demo && S.unisci(R, leggi()).length) { conta(); mostraTutto(); disegna(); } });
+  return { nome: 'locale', mostraTutto, registro: () => R, put: async (id, d) => metti(id, d), del: async id => metti(id, null),
+    ricevi: r => { const c = S.unisci(R, r); if (c.length) { conta(); scrivi(); if (!demo) { mostraTutto(); disegna(); } } return c.length; },
+    sostituisci: r => { R = {}; try { localStorage.removeItem(K); localStorage.removeItem(KT); } catch { } S.unisci(R, r); conta(); scrivi(); mostraTutto(); } };
+}
+
+/* ---------- telefono e computer ---------- */
+const puoSinc = !window.claude && !!globalThis.crypto?.subtle;
+let SI = { cod: null, dev: '', p: null, ho: {}, sporco: false, ult: 0, no: false }, sChiavi = null, sGira = false, sAncora = false, sTimer = 0, sErr = '', sMod = 0; try { SI = { ...SI, ...JSON.parse(localStorage.getItem('tasca-sinc') || '{}') }; } catch { }
+const salvaSI = () => { try { localStorage.setItem('tasca-sinc', JSON.stringify(SI)); } catch { } };
+function sporca() { sMod++; if (!SI.cod) return; SI.sporco = true; salvaSI(); clearTimeout(sTimer); sTimer = setTimeout(giroSinc, 1500); }
+async function giroSinc() {
+  if (!SI.cod || !puoSinc) return; if (sGira) { sAncora = true; return; } sGira = true; const cod = SI.cod;
+  try {
+    sChiavi ||= await S.chiavi(cod); const copie = await S.scarica(sChiavi, SI.ho); if (SI.cod !== cod) return;
+    for (const x of copie) if (x.r) { store.ricevi(x.r); SI.ho[x.p] = x.v; }
+    const mia = copie.find(x => x.p === SI.p); if (mia?.dev && mia.dev !== SI.dev) { SI.p = null; }
+    if (SI.p == null) { const liberi = [0, 1, 2, 3, 4, 5].filter(p => !copie.some(x => x.p === p)); SI.p = liberi.length ? liberi[0] : [...copie].sort((a, b) => a.v - b.v)[0].p; SI.sporco = true; }
+    if (SI.sporco || Date.now() - SI.ult > 60 * 864e5) { const n = sMod; SI.ho[SI.p] = await S.deposita(sChiavi, SI.p, SI.dev, store.registro()); if (SI.cod !== cod) return; if (n === sMod) SI.sporco = false; else sAncora = true; }
+    SI.ult = Date.now(); sErr = '';
+  } catch { sErr = navigator.onLine === false ? 'Sei senza rete: aggiorno appena torna.' : 'Non riesco a sincronizzare adesso: riprovo da solo.'; }
+  finally { sGira = false; salvaSI(); statoSinc(); if (sAncora) { sAncora = false; clearTimeout(sTimer); sTimer = setTimeout(giroSinc, 1500); } }
+}
+const testoSinc = () => sErr || (SI.sporco ? 'Aggiorno…' : SI.ult ? 'Aggiornato alle ' + new Date(SI.ult).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : 'Aggiorno…');
+const statoSinc = () => { if ($('sst')) $('sst').textContent = testoSinc(); };
+if (puoSinc) {
+  setInterval(() => { if (!document.hidden) giroSinc(); }, 40000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) giroSinc(); }); addEventListener('focus', () => giroSinc()); addEventListener('online', () => giroSinc());
+}
+const LINK = 'https://emilianodellacortemicasas-ai.github.io/tasca-app/';
+const collega = cod => { SI = { cod, dev: nuovoId(), p: null, ho: {}, sporco: true, ult: 0, no: false }; sChiavi = null; salvaSI(); AV.sinc = ''; };
+function dispositivi() {
+  if (SI.cod) return apri(`<h2 id="dt">Telefono e computer</h2><p>Sull'altro dispositivo:</p><div><div class="kv"><span>1. Apri <b>${LINK.replace('https://', '')}</b></span></div><div class="kv"><span>2. Tocca <b>Ho già Tasca su un altro dispositivo</b></span></div><div class="kv"><span>3. Scrivi questo codice</span></div></div><p class="cod">${SI.cod}</p><div class="row wrap"><button class="p g" data-x="copia">Copia il codice</button>${navigator.share ? '<button data-x="manda">Mandalo a me stesso</button>' : ''}</div>
+    <p class="soft" id="sst" role="status">${testoSinc()}</p><p class="nota"><b>Conservalo:</b> se perdi il telefono, con il codice ritrovi tutto su quello nuovo. Chi ce l'ha vede e modifica le tue spese, quindi non darlo ad altri. Ogni persona della famiglia crea il proprio. I dati passano dal server cifrati: senza codice non li legge nessuno.</p>
+    <div class="row wrap"><button data-x="ora">Aggiorna adesso</button><button data-x="via" style="color:var(--red)">Scollega questo dispositivo</button></div><button data-x="no">Chiudi</button>`, async (x, b) => {
+    if (x === 'no') return dlg.close(); if (x === 'ora') { SI.ho = {}; return giroSinc(); }
+    if (x === 'copia') { try { await navigator.clipboard.writeText(SI.cod); b.textContent = 'Copiato'; } catch { errore('Non riesco a copiarlo: scrivilo a mano.'); } return; }
+    if (x === 'manda') { try { await navigator.share({ text: `Tasca: ${LINK}\nCodice: ${SI.cod}` }); } catch { } return; }
+    if (x === 'via') { if (b.dataset.ok) { SI = { ...SI, cod: null, p: null, ho: {}, sporco: false, no: true }; sChiavi = null; salvaSI(); disegna(); dlg.close(); return avvisa('Scollegato. I dati restano qui, ma non si aggiornano più con gli altri dispositivi.'); } b.dataset.ok = 1; b.textContent = 'Sicuro? Tocca ancora per scollegare'; }
+  });
+  apri(`<h2 id="dt">Telefono e computer</h2><p>Usi Tasca su entrambi e trovi le stesse spese, aggiornate da sole. Niente password: ti do un codice personale.</p>
+  <button class="p op" data-x="crea" ${ST.cfg?.partenza ? '' : 'hidden'}>Attiva da questo dispositivo<small>Parti da dove hai già i tuoi dati. Poi inserisci il codice sull'altro.</small></button>
+  <label for="cs">Hai già un codice?<input id="cs" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">${ST.cfg ? '<small>Attenzione: le spese scritte su questo dispositivo vengono sostituite da quelle del codice.</small>' : ''}</label>
+  <div class="row"><button class="g" data-x="entra">Collega questo dispositivo</button><button data-x="no">Chiudi</button></div>`, async (x, b) => {
+    if (x === 'no') return dlg.close();
+    const era = b.innerHTML; b.disabled = true;
+    try {
+      if (x === 'crea') { collega(S.nuovoCodice()); await giroSinc(); if (sErr) { SI.cod = null; salvaSI(); errore('Non riesco ad attivarla adesso. Controlla la connessione e riprova.'); return; } disegna(); return dispositivi(); }
+      const cod = S.codice($('cs').value); if (!cod) return errore('Il codice ha 16 lettere e numeri. Controllalo e riprova.');
+      b.textContent = 'Cerco i tuoi dati…'; const ch = await S.chiavi(cod), copie = (await S.scarica(ch)).filter(c => c.r);
+      if (!copie.length) return errore('Non trovo dati con questo codice. Se l\'hai appena creato aspetta un minuto e riprova.');
+      const tutto = {}; copie.forEach(c => S.unisci(tutto, c.r)); demo = false; collega(cod); store.sostituisci(tutto); esito.hidden = true; vai('oggi'); dlg.close(); avvisa(`Collegato: ${ST.items.filter(i => i.t === 'spesa').length} spese ritrovate.`); giroSinc();
+    } catch { errore('Non riesco a collegarmi. Controlla la connessione e riprova.'); } finally { b.disabled = false; b.innerHTML = era; }
+  });
 }
 function applica(id, d) {
   if (id === 'config') ST.cfg = d;
@@ -198,8 +257,7 @@ async function avvio() {
     return;
   }
   store = archivioLocale(); clearTimeout(timer);
-  for (const [id, d] of store.carica()) id === 'config' ? ST.cfg = d : ST.items.push({ ...d, id });
-  via();
+  store.mostraTutto(); via(); giroSinc();
 }
 function via() { const prima = !pronto; pronto = true; disegna(); if (prima && !ST.cfg && (window.claude || suApp)) benvenuto(); }
 
@@ -214,7 +272,7 @@ const meno = c => (c ? '−' : '') + E(c);
 const quando = d => { const o = oggi(); return d === o ? 'Oggi' : d === T.piu(o, -1) ? 'Ieri' : T.daIso(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }); };
 const fineMese = o => T.giorniMese(o.slice(0, 7)) + ' ' + T.daIso(o).toLocaleDateString('it-IT', { month: 'long' });
 const nomeMese = ym => { const s = T.daIso(ym + '-01').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
-const rigaSpesa = (i, data) => { const e = T.evitabile(ST, i); return `<button class="sp" data-a="mod" data-id="${esc(i.id)}"><span class="g">${esc(i.n)}<small>${data ? quando(i.d) + ' · ' : ''}${esc(T.catById[i.k]?.nome || 'Altro')} ${i.sf ? '<span class="tag ok">Sfizio</span>' : T.fissa(i) ? '<span class="tag ok">Prevista</span>' : e.si ? '<span class="tag">Evitabile</span>' : ''}</small></span><b>${E(i.c)}</b></button>`; };
+const rigaSpesa = (i, data, prima = '', dopo = '') => { const e = T.evitabile(ST, i); return `<button class="sp" data-a="mod" data-id="${esc(i.id)}"><span class="g">${esc(i.n)}<small>${data ? quando(i.d) + ' · ' : ''}${prima}${esc(T.catById[i.k]?.nome || 'Altro')} ${i.sf ? '<span class="tag ok">Sfizio</span>' : T.fissa(i) ? '<span class="tag ok">Prevista</span>' : e.si ? '<span class="tag">Evitabile</span>' : ''}</small>${dopo}</span><b>${E(i.c)}</b></button>`; };
 const ordina = l => [...l].sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0));
 
 function disegna() {
@@ -223,7 +281,7 @@ function disegna() {
   document.querySelectorAll('#nav button').forEach(b => b.dataset.v === vista ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (!ST.cfg) {
     $('hero').innerHTML = '<p class="lab">Dimmi cosa spendi, al resto penso io.</p><p class="big">Ciao</p>';
-    $('vista').innerHTML = '<section class="coach"><h2>Servono due minuti</h2><p class="soft">Quanto entra, quanto esce di fisso, cosa vuoi mettere da parte. Poi basta una frase al giorno.</p><div class="row wrap" style="margin-top:16px"><button class="p" data-a="inizia">Imposta il mio budget</button><button data-a="demo">Guarda un esempio</button></div></section>' + (!window.claude && !suApp ? '<section><h2>Prima mettila sul telefono</h2><p class="soft" style="margin:4px 0 12px">Diventa un\'icona come le altre app, senza passare dagli store.</p><button data-a="installa">Installa Tasca</button></section>' : ''); return;
+    $('vista').innerHTML = '<section class="coach"><h2>Servono due minuti</h2><p class="soft">Quanto entra, quanto esce di fisso, cosa vuoi mettere da parte. Poi basta una frase al giorno.</p><div class="row wrap" style="margin-top:16px"><button class="p" data-a="inizia">Imposta il mio budget</button><button data-a="demo">Guarda un esempio</button></div>' + (puoSinc ? '<button class="t" style="margin-top:10px" data-a="dispositivi">Ho già Tasca su un altro dispositivo</button>' : '') + '</section>' + (!window.claude && !suApp ? '<section><h2>Installala come app</h2><p class="soft" style="margin:4px 0 12px">Su telefono o computer diventa un\'icona come le altre, senza passare dagli store.</p><button data-a="installa">Installa Tasca</button></section>' : ''); return;
   }
   const o = oggi(), at = T.fondiAttivi(ST.cfg);
   if (!ST.cfg.partenza) {
@@ -232,7 +290,7 @@ function disegna() {
   }
   const m = T.quadro(ST, o);
   $('hero').innerHTML = `<p class="lab">${ST.cfg.nome ? esc(ST.cfg.nome) + ', oggi' : 'Oggi'} puoi spendere</p><p class="big">${E(Math.max(0, m.oggiResta), m.oggiResta >= 10000 ? 0 : undefined)}</p><p class="sub">${m.scoperto > 0 ? `Quello che hai serve tutto per gli impegni fino al ${T.giorno(m.fino)}: mancano ancora ${E(m.scoperto)}.` : `${m.spesiOggi ? 'Oggi hai già speso ' + E(m.spesiOggi) + '. ' : ''}Hai ${E(m.libero)} liberi, da far bastare fino al ${T.giorno(m.fino)}: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Spese previste e fondi sono già tolti.`}</p><div class="row wrap" style="margin-top:12px"><button data-a="periodo">Fino al ${T.giorno(m.fino)}: cambia</button><button data-a="spiega">Come ci arrivo?</button></div>${at.length ? `<div class="shelf">${at.map((f, i) => `<button data-a="vai" data-v="fondi">${esc(f.nome)}<br>${E(T.saldoFondo(ST, f), 0)}${barattolo(f, 'h' + i)}</button>`).join('')}</div>` : '<div style="height:22px"></div>'}`;
-  $('vista').innerHTML = ({ oggi: vOggi, mese: vMese, fondi: vFondi, voglie: vVoglie })[vista](o, m);
+  $('vista').innerHTML = ({ oggi: vOggi, mese: vMese, archivio: vArchivio, fondi: vFondi, voglie: vVoglie })[vista](o, m);
   aggiornaAvvisi();
 }
 
@@ -240,14 +298,15 @@ function vOggi(o, m) {
   const g = T.messaggio(ST, o), p = T.percorso(ST, o), w = T.settimana(ST, o), del = ordina(m.spese.filter(i => i.d === o)), zero = ST.items.some(i => i.t === 'zero' && i.d === o);
   const scad = ST.items.filter(i => i.t === 'voglia' && i.s === 'attesa' && i.fino <= Date.now());
   const daSegnare = m.attesa > 0;
-  const inv = puoAvvisi && suApp && !AV.on && !AV.no && !demo ? '<section><h3>Vuoi che ti avvisi io?</h3><p class="soft" style="margin:4px 0 12px">Il punto della giornata ogni sera, e la domanda dopo 24 ore quando metti in attesa una voglia.</p><button class="p" data-a="notifiche">Attiva le notifiche</button></section>' : '';
+  const inv = puoAvvisi && suApp && !AV.on && !AV.no && !demo ? '<section><h3>Vuoi che ti avvisi io?</h3><p class="soft" style="margin:4px 0 12px">Il punto della giornata ogni sera, la domanda dopo 24 ore su una voglia e il premio quando te lo sei guadagnato.</p><button class="p" data-a="notifiche">Attiva le notifiche</button></section>' : '';
   const att = T.incassoAtteso(ST, o), quandoInc = !ST.cfg.incassi && !demo ? '<section><h3>Quando ti arrivano i prossimi soldi?</h3><p class="soft" style="margin:4px 0 12px">Adesso calcolo fino a fine mese. Se mi dici i giorni in cui incassi, divido i soldi fino al prossimo.</p><button class="p" data-a="periodo">Imposta i giorni</button></section>' : '';
   const arr = att ? `<section class="row wrap"><p class="g">${att === o ? 'Oggi aspettavi un incasso' : 'Il ' + T.giorno(att) + ' aspettavi un incasso'}. Sono arrivati i soldi?</p><button data-a="entrata">Registra</button></section>` : '';
   const mm = nomeMese(m.ym).split(' ')[0].toLowerCase(), conf = +o.slice(8) <= 7 && m.ym !== ST.cfg.partenza.d.slice(0, 7) && ST.cfg.previste?.[m.ym] == null && !demo ? `<section><h3>Spese previste di ${mm}: ${E(ST.cfg.fisse || 0)}</h3><p class="soft" style="margin:4px 0 12px">È il totale che uso di solito. Questo mese va bene o cambia?</p><div class="row wrap"><button class="p" data-a="prevok">Va bene</button><button data-a="previste">Cambia</button></div></section>` : '';
-  return `${conf}${quandoInc}${arr}${inv}${scad.map(v => `<section><h3>${esc(v.n || 'La voglia di ieri')}: ne hai ancora voglia?</h3><p class="soft">Me l'hai chiesto ${quando(v.d).toLowerCase()}${v.c ? ', costa ' + E(v.c) : ''}. Sono passate 24 ore.</p><div class="row wrap" style="margin-top:12px"><button class="p" data-a="rinuncia" data-id="${esc(v.id)}">Mi è passata</button><button data-a="compra" data-id="${esc(v.id)}">Sì, la compro</button></div></section>`).join('')}<section class="coach"><h2>${esc(g.t)}</h2><p>${esc(g.x)}</p><div class="row wrap" style="margin-top:14px">${chiedi ? '<button class="p" data-a="punto">Fammi il punto</button>' : ''}${parla ? '<button data-a="leggi">Ascolta</button>' : ''}</div></section>
+  const disp = window.claude ? `<section><h3>Vuoi telefono e computer sincronizzati?</h3><p class="soft" style="margin:4px 0 12px">Questa versione dentro Claude resta separata. Quella che si sincronizza è l'app online: aprila anche dal computer.</p><a class="bt" href="${LINK}" target="_blank" rel="noopener">Apri l'app online</a></section>` : puoSinc && !SI.cod && !SI.no && !inv && !quandoInc && !demo ? '<section><h3>Usala anche dal computer</h3><p class="soft" style="margin:4px 0 12px">Colleghi i due dispositivi con un codice e trovi le stesse spese ovunque.</p><div class="row wrap"><button class="p" data-a="dispositivi">Collega</button><button data-a="dispno">Non ora</button></div></section>' : '';
+  return `${conf}${quandoInc}${arr}${inv}${disp}${scad.map(v => `<section><h3>${esc(v.n || 'La voglia di ieri')}: ne hai ancora voglia?</h3><p class="soft">Me l'hai chiesto ${quando(v.d).toLowerCase()}${v.c ? ', costa ' + E(v.c) : ''}. Sono passate 24 ore.</p><div class="row wrap" style="margin-top:12px"><button class="p" data-a="rinuncia" data-id="${esc(v.id)}">Mi è passata</button><button data-a="compra" data-id="${esc(v.id)}">Sì, la compro</button></div></section>`).join('')}<section class="coach"><h2>${esc(g.t)}</h2><p>${esc(g.x)}</p><div class="row wrap" style="margin-top:14px">${chiedi ? '<button class="p" data-a="punto">Fammi il punto</button>' : ''}${parla ? '<button data-a="leggi">Ascolta</button>' : ''}</div></section>
   ${daSegnare ? `<section class="row wrap"><p class="g">Conto su ${E(m.attesa)} che devono ancora entrare. Quando arrivano, segnali.</p><button data-a="entrata">Registra</button></section>` : ''}
   <section><h2>${m.scoperto > 0 ? `Impegni fino al ${T.giorno(m.fino)}: mancano ${E(m.scoperto)}` : `Impegni fino al ${T.giorno(m.fino)}: tutti coperti`}</h2><p class="soft" style="margin:4px 0 8px">${m.scoperto > 0 ? 'Le prossime entrate vanno prima qui, in quest\'ordine.' : 'I soldi per questi ci sono già: non li conto tra quelli liberi.'}</p>${impegni(m)}</section>
-  <section><h2>${p.pronto ? 'Sfizio sbloccato' : 'Verso lo sfizio'}</h2><div class="dots" role="img" aria-label="${p.buoni} giorni buoni su ${p.serve}">${Array.from({ length: p.serve }, (_, i) => `<i class="${i < p.buoni ? 'on' : ''}"></i>`).join('')}</div>${p.pronto ? `<p>${E(p.valore)} tutti per te.</p><button class="p" style="margin-top:12px" data-a="sfizio">Me lo prendo</button>` : `<p class="soft">Una moneta per ogni giorno segnato e dentro la quota. A ${p.serve} monete ti spettano ${E(ST.cfg.sfizio.c)}.</p>`}</section>
+  <section><h2>${p.pronto ? 'Sfizio sbloccato' : 'Verso lo sfizio'}</h2><div class="dots" role="img" aria-label="${p.buoni} giorni buoni su ${p.serve}">${Array.from({ length: p.serve }, (_, i) => `<i class="${i < p.buoni ? 'on' : ''}"></i>`).join('')}</div>${p.pronto ? `<p>${E(p.valore)} tutti per te.</p><button class="p" style="margin-top:12px" data-a="sfizio">Me lo prendo</button>` : `<p class="soft">Una moneta per ogni giorno segnato e dentro la quota. A ${p.serve} monete ti spettano ${E(ST.cfg.sfizio.c)}${puoAvvisi && AV.on ? ' e ti avviso io' : ''}. Poi si riparte.</p>`}</section>
   <section><div class="row"><h2 class="g">Oggi</h2><b class="big" style="font-size:22px">${E(T.somma(del))}</b></div>${del.map(i => rigaSpesa(i)).join('') || (zero ? '<p class="soft" style="margin-top:8px">Zero spese. Giornata segnata.</p>' : '<p class="soft" style="margin:8px 0 12px">Ancora niente. Scrivi o detta qui sotto: «caffè 1 euro e 20, benzina 30 euro».</p><button data-a="zero">Oggi non ho speso nulla</button>')}</section>
   <section><h2>Evitabili, questa settimana</h2><p class="big" style="font-size:40px;color:${w.ora.c ? 'var(--red)' : 'var(--sea)'};margin:8px 0 4px">${E(w.ora.c)}</p><p class="soft">${w.ora.n ? `${w.ora.n} ${w.ora.n === 1 ? 'spesa' : 'spese'}.` : 'Nessuna finora.'}${w.confrontabile ? ` La settimana scorsa, a questo punto, ${E(w.prima.c)}.` : ''}</p></section>`;
 }
@@ -267,7 +326,28 @@ function vMese(o) {
   <div class="kv"><span>Entrate</span><b>${E(m.entrateTot)}</b></div><div class="kv"><span>Spese previste pagate</span><b>${meno(m.fissePagate)}</b></div><div class="kv"><span>Messi nei fondi</span><b>${meno(m.versato)}</b></div><div class="kv"><span>Spese di tutti i giorni</span><b>${meno(m.vive)}</b></div>
   ${m.entrate.map(i => `<button class="sp" data-a="modE" data-id="${esc(i.id)}"><span class="g">${esc(i.n || 'Entrata')}<small>${quando(i.d)}</small></span><b style="color:var(--sea)">+${E(i.c)}</b></button>`).join('')}
   ${corr ? '<button style="margin-top:14px" data-a="entrata">Aggiungi entrata</button>' : ''}</section>
-  <section><div class="row"><h2 class="g">Tutte le spese</h2><button data-a="cerca">${cerca ? 'Mostra tutte' : 'Cerca'}</button></div>${cerca ? `<p class="soft">Risultati per «${esc(cerca)}»: ${E(T.somma(lista))}</p>` : ''}${lista.slice(0, 200).map(i => rigaSpesa(i, true)).join('') || '<p class="soft" style="margin-top:8px">Niente da mostrare.</p>'}</section>`;
+  <section><button data-a="archmese">Vedi le ${m.spese.length} spese di ${esc(nomeMese(ymVis).toLowerCase())}</button></section>`;
+}
+
+/* ---------- archivio: ogni giorno, che cosa hai registrato ---------- */
+let AR = { q: '', k: '', ym: '' }, arMax = 60;
+function vArchivio(o) {
+  const q = T.norm(AR.q), nf = i => ST.cfg.fondi.find(f => f.id === i.f)?.nome || 'Fondo';
+  const l = ordina(ST.items.filter(i => ['spesa', 'entrata', 'fondo', 'zero', 'rett'].includes(i.t) && i.d && (!AR.ym || i.d.startsWith(AR.ym)) && (!AR.k || (i.t === 'spesa' && i.k === AR.k)) && (!q || T.norm([i.n, i.det, i.t === 'spesa' ? T.catById[i.k]?.nome : i.t === 'fondo' ? nf(i) : ''].join(' ')).includes(q))));
+  const filtro = [AR.q && `«${AR.q}»`, AR.k && T.catById[AR.k].nome, AR.ym && nomeMese(AR.ym)].filter(Boolean).join(', ');
+  const giorni = []; for (const i of l) { const g = giorni.at(-1); g?.d === i.d ? g.l.push(i) : giorni.push({ d: i.d, l: [i] }); }
+  const ore = i => i.at && T.iso(new Date(i.at)) === i.d ? new Date(i.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + ' · ' : '';
+  const detto = i => i.det && T.norm(i.det) !== T.norm(i.n) ? `<q>${esc(i.det)}</q>` : '';
+  const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'rett' ? `<div class="kv"><span>Correzione del saldo</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
+    : `<button class="sp" data-a="${i.t === 'fondo' ? 'modFo' : 'modE'}" data-id="${esc(i.id)}"><span class="g">${i.t === 'fondo' ? (i.c < 0 ? 'Preso da ' : 'Messo in ') + esc(nf(i)) : esc(i.n || 'Entrata')}<small>${ore(i)}${i.t === 'fondo' ? 'Fondo' : 'Entrata'}</small>${detto(i)}</span><b style="${i.t === 'entrata' ? 'color:var(--sea)' : ''}">${i.t === 'entrata' ? '+' : ''}${E(Math.abs(i.c))}</b></button>`;
+  const data = d => { const x = T.daIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== o.slice(0, 4) ? { year: 'numeric' } : {}) }); return (d === o ? 'Oggi, ' : d === T.piu(o, -1) ? 'Ieri, ' : '') + x; };
+  return `<section style="border:0"><div class="row"><h2 class="g">Archivio</h2><button data-a="filtra">Cerca</button></div>${filtro ? `<p style="margin-top:10px">${esc(filtro)}: <b>${E(T.somma(l.filter(i => i.t === 'spesa')))}</b> in ${l.filter(i => i.t === 'spesa').length} spese <button class="t" data-a="togliF">Mostra tutto</button></p>` : '<p class="soft" style="margin-top:4px">Tutto quello che registri, giorno per giorno. Tocca una voce per correggerla.</p>'}
+  ${giorni.slice(0, arMax).map(g => { const s = T.somma(g.l.filter(i => i.t === 'spesa')); return `<h3 class="giorno"><span>${esc(data(g.d))}</span>${s ? `<b>${E(s)}</b>` : ''}</h3>${g.l.map(riga).join('')}`; }).join('') || `<p style="margin-top:18px">${filtro ? 'Nessuna voce trovata.' : 'Ancora niente. Di\' la prima spesa al microfono qui sotto.'}</p>`}
+  ${giorni.length > arMax ? '<button style="margin-top:18px" data-a="altri">Mostra giorni precedenti</button>' : ''}</section>`;
+}
+function filtraArchivio() {
+  const mesi = [...new Set(ST.items.filter(i => i.d).map(i => i.d.slice(0, 7)))].sort().reverse();
+  apri(`<h2 id="dt">Cerca nell'archivio</h2><label for="aq">Parola<input id="aq" value="${esc(AR.q)}" placeholder="Es. caffè" enterkeyhint="search"></label><label for="ak">Tipo di spesa<select id="ak"><option value="">Tutti</option>${T.CATEGORIE.map(c => `<option value="${c.id}" ${c.id === AR.k ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label><label for="am">Mese<select id="am"><option value="">Tutti</option>${mesi.map(m => `<option value="${m}" ${m === AR.ym ? 'selected' : ''}>${esc(nomeMese(m))}</option>`).join('')}</select></label><div class="row"><button class="p g" data-x="ok">Cerca</button><button data-x="no">Annulla</button></div>`, x => { if (x === 'ok') { AR = { q: $('aq').value.trim(), k: $('ak').value, ym: $('am').value }; arMax = 60; } dlg.close(); if (x === 'ok') vai('archivio'); });
 }
 
 function vFondi(o, m) {
@@ -352,7 +432,8 @@ function benvenuto() {
   <h3>Quanto vuoi mettere da parte</h3>${campiFondi(c)}
   <label class="sw"><input type="checkbox" id="ffatti"><span class="g">I fondi di questo mese li ho già versati</span></label>
   <label for="ob">Perché lo fai<input id="ob" maxlength="120" value="${esc(c.obiettivo)}" placeholder="Es. Una settimana al mare senza pensieri"><small>Te lo ricordo quando arriva una voglia.</small></label>
-  <div class="row"><button class="p g" data-x="ok">Si parte</button><button data-x="no">Più tardi</button></div>`, async (x, b) => {
+  <div class="row"><button class="p g" data-x="ok">Si parte</button><button data-x="no">Più tardi</button></div>${puoSinc && !SI.cod && !vecchio ? '<button class="t" data-x="disp">Ho già Tasca su un altro dispositivo</button>' : ''}`, async (x, b) => {
+    if (x === 'disp') return dispositivi();
     if (x === 'tog') return togFondi(); if (x === 'no') return dlg.close(); if (x === 'tipo') return sceltaTipo(b);
     if (!$('cassa').value.trim()) return errore('Scrivi quanti soldi hai adesso: tutto parte da lì.');
     if (!scT) return errore('Dimmi se le entrate sono fisse o cambiano ogni mese.');
@@ -409,11 +490,12 @@ function impostazioni() {
   <h3>Sfizio premio</h3><div class="due">${campo('sfc', 'Quanto €', inE(c.sfizio.c))}<label for="sfg">Ogni<select id="sfg">${[3, 5, 7, 10, 14].map(n => `<option ${n === c.sfizio.giorni ? 'selected' : ''} value="${n}">${n} giorni buoni</option>`).join('')}</select></label></div>
   <label for="ob">Il tuo obiettivo<input id="ob" maxlength="120" value="${esc(c.obiettivo)}"></label>
   <div class="row"><button class="p g" data-x="ok">Salva</button><button data-x="no">Annulla</button></div>
-  ${puoAvvisi ? `<div class="row"><span class="g"><b>Notifiche</b><br><small class="nota">${AV.on ? 'Attive' + (AV.ora != null ? ', la sera alle ' + (ORE.find(x => x[0] === AV.ora)?.[1] || '') : ', solo per le voglie') : 'Spente'}</small></span><button data-x="notif">${AV.on ? 'Cambia' : 'Attiva'}</button></div>` : ''}
-  <h3>Copia di sicurezza</h3><p class="nota">${store?.nome === 'locale' ? 'I dati stanno solo in questo telefono. Ogni tanto salva una copia, e usala anche per passare a un telefono nuovo.' : 'Serve per portare i tuoi dati nell\'app sul telefono.'}</p><div class="row wrap">${store?.nome === 'locale' ? '<button data-x="file">Salva copia</button>' : ''}<button data-x="cb">Copia come testo</button><button data-x="ib">Ripristina</button></div>
+  ${puoAvvisi ? `<div class="row"><span class="g"><b>Notifiche</b><br><small class="nota">${AV.on ? 'Attive' + (AV.ora != null ? ', la sera alle ' + (ORE.find(x => x[0] === AV.ora)?.[1] || '') : ', solo per voglie e premi') : 'Spente'}</small></span><button data-x="notif">${AV.on ? 'Cambia' : 'Attiva'}</button></div>` : ''}
+  ${puoSinc ? `<div class="row"><span class="g"><b>Telefono e computer</b><br><small class="nota">${SI.cod ? testoSinc() : 'Non collegati'}</small></span><button data-x="disp">${SI.cod ? 'Vedi codice' : 'Collega'}</button></div>` : ''}
+  <h3>Copia di sicurezza</h3><p class="nota">${store?.nome === 'locale' ? SI.cod ? 'I dati stanno su questo dispositivo e, cifrati, online: li ritrovi con il tuo codice. Una copia in più non guasta.' : 'I dati stanno solo su questo dispositivo. Collega telefono e computer, oppure salva una copia ogni tanto.' : 'Serve per portare i tuoi dati nell\'app sul telefono.'}</p><div class="row wrap">${store?.nome === 'locale' ? '<button data-x="file">Salva copia</button>' : ''}<button data-x="cb">Copia come testo</button><button data-x="ib">Ripristina</button></div>
   <div class="row wrap"><button data-x="copia">Copia tutte le spese</button><span class="nota g">Formato CSV, da incollare in un foglio di calcolo.</span></div>
   ${store?.nome === 'locale' ? '' : '<p class="nota">I tuoi dati stanno nel tuo spazio privato. Quando fai una domanda o chiedi il punto, i numeri necessari vengono letti da Claude per risponderti.</p>'}`, async (x, b) => {
-    if (x === 'tipo') return sceltaTipo(b); if (x === 'ib') return ripristina(); if (x === 'notif') return notifiche();
+    if (x === 'tipo') return sceltaTipo(b); if (x === 'ib') return ripristina(); if (x === 'notif') return notifiche(); if (x === 'disp') return dispositivi();
     if (x === 'cb') { try { await navigator.clipboard.writeText(backup()); b.textContent = 'Copiato'; } catch { errore('Il browser non mi permette di copiare.'); } return; }
     if (x === 'file') return salvaFile();
     if (x === 'tog') return togFondi(); if (x === 'no') return dlg.close();
@@ -510,10 +592,14 @@ const esito = $('esito');
 const mostra = h => { esito.innerHTML = '<button class="chiudi" data-a="chiudi">Chiudi</button>' + h; esito.hidden = false; esito.scrollTop = 0; };
 function avvisa(t) { mostra('<p id="et"></p>'); $('et').textContent = t; }
 
-async function registra(azioni, risposta) {
+async function registra(azioni, risposta, detto = '') {
   const ids = [], extra = []; ultimo = []; const prima = T.quadro(ST, oggi());
   for (const a of azioni) {
-    const { dubbio, ric, ...r } = a;
+    const { dubbio, ric, ...r } = a; if (detto) r.det = detto.trim().slice(0, 160);
+    if (r.t === 'spesa' && !r.sf) {                            // stesso nome di una volta passata: uso il tipo che avevi scelto
+      const gia = ST.items.filter(i => i.t === 'spesa' && !i.sf && i.k !== 'altro' && T.norm(i.n) === T.norm(r.n)).sort((x, y) => (y.at || 0) - (x.at || 0))[0];
+      if (gia) { r.k = gia.k; if (gia.p !== undefined) r.p = gia.p; a.dubbio = false; }
+    }
     if (r.t === 'spesa' && !r.r) {
       const v = T.trovaFissa(ST, r.n);
       if (v) { r.r = v.id; if (v.c !== r.c) { const { id, ...z } = v; await salva(id, { ...z, c: r.c }); } }
@@ -522,13 +608,13 @@ async function registra(azioni, risposta) {
     const { nuova, ...dati } = r, id = await aggiungi(dati); if (!id) return; ids.push(id); a.nuova = nuova;
   }
   ultimo = [...ids, ...extra];
-  const righe = azioni.map((a, j) => ({ ...(trova(ids[j]) || { ...a, id: ids[j], at: Date.now() }), nuova: a.nuova }));
+  const righe = azioni.map((a, j) => ({ ...(trova(ids[j]) || { ...a, id: ids[j], at: Date.now() }), nuova: a.nuova, dubbio: a.dubbio }));
   const o = oggi(), m = T.quadro(ST, o), sp = righe.some(r => r.t === 'spesa'), entr = righe.some(r => r.t === 'entrata'), cop = prima.scoperto - m.scoperto;
   if (entr) risposta = [risposta, cop > 0 ? `${E(cop)} vanno a coprire gli impegni.${m.scoperto > 0 ? ` Ne mancano ancora ${E(m.scoperto)}.` : ' Ora sono tutti coperti.'}` : '', m.libero > 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
   mostra(righe.map(r => {
     if (r.t === 'entrata') return `<div class="riga"><b>+${E(r.c)}</b> · ${esc(r.n)}</div>`;
     if (r.t === 'fondo') return `<div class="riga"><b>${E(r.c)}</b> in ${esc(ST.cfg.fondi.find(f => f.id === r.f)?.nome)}</div>`;
-    const e = T.evitabile(ST, r); return `<div class="riga"><div class="row"><span class="g"><b>${E(r.c)}</b> · ${esc(r.n)}<br><small>${esc(T.catById[r.k].nome)}${r.d !== o ? ', ' + quando(r.d).toLowerCase() : ''}</small></span><button data-a="mod" data-id="${esc(r.id)}">Cambia</button></div>${e.si ? `<small><b>Evitabile.</b> ${esc(e.perche)}</small>` : r.nuova ? '<small>Tolta dalle spese previste. Me la ricordo anche per i prossimi mesi.</small>' : T.fissa(r) ? '<small>Tolta dalle spese previste del mese.</small>' : r.d < ST.cfg.partenza.d ? '<small>È di prima della partenza: la vedi nel mese, ma il saldo la comprendeva già.</small>' : e.perche ? `<small>${esc(e.perche)}</small>` : ''}</div>`;
+    const e = T.evitabile(ST, r); return `<div class="riga"><div class="row"><span class="g"><b>${E(r.c)}</b> · ${esc(r.n)}<br><small>${esc(T.catById[r.k].nome)}${r.d !== o ? ', ' + quando(r.d).toLowerCase() : ''}</small></span><button data-a="mod" data-id="${esc(r.id)}">Cambia</button></div>${e.si ? `<small><b>Evitabile.</b> ${esc(e.perche)}</small>` : r.nuova ? '<small>Tolta dalle spese previste. Me la ricordo anche per i prossimi mesi.</small>' : T.fissa(r) ? '<small>Tolta dalle spese previste del mese.</small>' : r.d < ST.cfg.partenza.d ? '<small>È di prima della partenza: la vedi nel mese, ma il saldo la comprendeva già.</small>' : e.perche ? `<small>${esc(e.perche)}</small>` : ''}${r.dubbio ? `<div class="scelta"><small><b>Che spesa è?</b></small><div class="chips" style="margin-top:6px">${T.CATEGORIE.filter(c => c.id !== 'altro').map(c => `<button data-a="cat" data-id="${esc(r.id)}" data-k="${c.id}">${esc(c.nome)}</button>`).join('')}</div></div>` : ''}</div>`;
   }).join('') + (risposta ? `<p style="margin-top:10px">${esc(risposta)}</p>` : '') + `<div class="row wrap" style="margin-top:10px"><span class="g">${sp ? (m.scoperto > 0 ? `Mancano <b>${E(m.scoperto)}</b> per gli impegni.` : m.oggiResta >= 0 ? `Oggi ti restano <b>${E(m.oggiResta)}</b>.` : `Oggi sei oltre di <b>${E(-m.oggiResta)}</b>.`) : 'Segnato.'}</span><button data-a="annulla">Annulla</button></div>`);
 }
 
@@ -550,10 +636,10 @@ async function capisci(frase) {
   }
   const r = T.interpreta(frase, o);
   if (r.voglia) { pulisci(); return freno(r.voglia); }
-  if (r.sicuro && r.azioni.every(a => a.t !== 'fondo' || ST.cfg.fondi.find(f => f.id === a.f)?.on)) { pulisci(); return registra(r.azioni); }
+  if (r.sicuro && r.azioni.every(a => a.t !== 'fondo' || ST.cfg.fondi.find(f => f.id === a.f)?.on)) { pulisci(); return registra(r.azioni, '', frase); }
   if (r.azioni.some(a => a.t === 'fondo') && r.sicuro) return avvisa('Quel fondo è spento. Attivalo dalle impostazioni e riprova.');
   if (!chiedi) {
-    if (r.azioni.length && !r.domanda && r.azioni.every(a => a.t === 'spesa')) { pulisci(); return registra(r.azioni, 'Non ho riconosciuto la categoria: tocca Cambia per sceglierla.'); }
+    if (r.azioni.length && !r.domanda && r.azioni.every(a => a.t === 'spesa')) { pulisci(); return registra(r.azioni, '', frase); }
     return avvisa('Non ho trovato una spesa. Prova così: «benzina 30 euro».');
   }
   occupato = true; avvisa('Ci penso…');
@@ -574,7 +660,7 @@ FRASE: ${JSON.stringify(frase.slice(0, 600))}`, { modelTier: 'default', cache: f
       return null;
     }).filter(Boolean);
     pulisci(); const testo = String(x?.risposta || '').slice(0, 1500);
-    if (az.length) await registra(az, testo); else avvisa(testo || 'Non ho capito. Prova a dirlo in un altro modo.');
+    if (az.length) await registra(az, testo, frase); else avvisa(testo || 'Non ho capito. Prova a dirlo in un altro modo.');
   } catch (e) { guasto(e); } finally { occupato = false; }
 }
 function guasto(e) { if (e?.code === 'not_granted') { chiedi = null; disegna(); } avvisa(e?.code === 'rate_limited' ? 'Hai raggiunto il limite di Claude per ora. Le spese semplici continuo a segnarle: «pranzo 12 euro».' : e?.code === 'not_granted' ? 'Senza il permesso per Claude rispondo solo alle spese semplici, come «pranzo 12 euro».' : 'Non sono riuscito a leggere la risposta. Riprova tra poco.'); }
@@ -626,6 +712,14 @@ document.addEventListener('click', async e => {
     case 'entrata': return nuovaEntrata();
     case 'spiega': return spiega();
     case 'periodo': return periodo();
+    case 'dispositivi': return dispositivi();
+    case 'dispno': SI.no = true; salvaSI(); return disegna();
+    case 'filtra': return filtraArchivio();
+    case 'archmese': AR = { q: '', k: '', ym: ymVis }; arMax = 60; return vai('archivio');
+    case 'togliF': AR = { q: '', k: '', ym: '' }; arMax = 60; return disegna();
+    case 'altri': arMax += 60; return disegna();
+    case 'modFo': return chiediImporto('Movimento del fondo', '', { c: Math.abs(i.c), data: i.d, del: () => togli(i.id) }, (c, _, dt) => salva(i.id, { ...senzaId(i), c: i.c < 0 ? -c : c, d: dt }));
+    case 'cat': { if (await salva(i.id, { ...senzaId(i), k: d.k, n: i.n })) { const z = b.closest('.scelta'); z.innerHTML = `<small>Segnata in <b>${esc(T.catById[d.k].nome)}</b>. La prossima volta la riconosco da sola.</small>`; } return; }
     case 'nuovaF': return voceFissa();
     case 'modF': return voceFissa(i);
     case 'previste': return previste();
@@ -635,7 +729,7 @@ document.addEventListener('click', async e => {
     case 'zero': b.disabled = true; if (await aggiungi({ t: 'zero', d: oggi() })) avvisa('Zero spese oggi. Segnato.'); return;
     case 'sfizio': { const p = T.percorso(ST, oggi()); return chiediImporto('Il tuo sfizio', `Hai fino a ${E(p.valore)}. Te lo sei guadagnato: scegli qualcosa che ti fa piacere davvero.`, { c: p.valore, n: '' }, async (c, n) => { if (c > p.valore) { errore(`Lo sfizio arriva a ${E(p.valore)}. Per il resto registra una spesa normale.`); return false; } return !!await aggiungi({ t: 'spesa', sf: true, c, n: n || 'Il mio sfizio', k: T.categoria(n) || 'svago', d: oggi() }); }); }
     case 'mm': ymVis = T.piuMesi(ymVis, +d.n); if (ymVis > oggi().slice(0, 7)) ymVis = oggi().slice(0, 7); return disegna();
-    case 'cerca': if (cerca) { cerca = ''; return disegna(); } apri('<h2 id="dt">Cerca nel mese</h2><label for="cq">Parola<input id="cq" placeholder="Es. caffè"></label><button class="p" data-x="ok">Cerca</button>', () => { cerca = $('cq').value.trim(); dlg.close(); disegna(); }); $('cq').focus(); return;
+    case 'cerca': return filtraArchivio();
     case 'versa': return chiediImporto('Versa in ' + f.nome, '', { data: oggi() }, (c, _, dt) => aggiungi({ t: 'fondo', f: f.id, c, d: dt, n: '' }).then(r => !!r));
     case 'preleva': return chiediImporto('Preleva da ' + f.nome, 'I soldi tornano tra quelli che puoi usare.', { data: oggi() }, async (c, _, dt) => { if (c > T.saldoFondo(ST, f)) { errore('Nel fondo ci sono ' + E(T.saldoFondo(ST, f)) + '.'); return false; } return !!await aggiungi({ t: 'fondo', f: f.id, c: -c, d: dt, n: '' }); });
     case 'impo': return impostazioni();
@@ -666,10 +760,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; }
 function installa() {
   if (invito) { invito.prompt(); invito = null; return; }
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  apri(`<h2 id="dt">Metti Tasca sul telefono</h2>${ios ? '<p>1. Apri questa pagina con <b>Safari</b>.</p><p>2. Tocca <b>Condividi</b>, il quadrato con la freccia.</p><p>3. Scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.</p>' : '<p>1. Apri questa pagina con <b>Chrome</b>.</p><p>2. Tocca i <b>tre puntini</b> in alto.</p><p>3. Scegli <b>Aggiungi a schermata Home</b> o <b>Installa app</b>.</p>'}<p class="nota">Fallo prima di inserire i dati: su iPhone l'app sulla Home ha un archivio tutto suo.</p><button class="p" data-x="no">Ho capito</button>`, () => dlg.close());
+  apri(`<h2 id="dt">Installa Tasca</h2>${!ios && !/Android/.test(navigator.userAgent) ? '<p>1. Apri questa pagina con <b>Chrome</b> o <b>Edge</b>.</p><p>2. In alto a destra, nella barra dell\'indirizzo, tocca l\'icona <b>Installa</b>.</p><p>Con Safari su Mac: menu <b>File</b>, poi <b>Aggiungi al Dock</b>.</p>' : ios ? '<p>1. Apri questa pagina con <b>Safari</b>.</p><p>2. Tocca <b>Condividi</b>, il quadrato con la freccia.</p><p>3. Scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.</p>' : '<p>1. Apri questa pagina con <b>Chrome</b>.</p><p>2. Tocca i <b>tre puntini</b> in alto.</p><p>3. Scegli <b>Aggiungi a schermata Home</b> o <b>Installa app</b>.</p>'}<p class="nota">Fallo prima di inserire i dati: su iPhone l'app sulla Home ha un archivio tutto suo.</p><button class="p" data-x="no">Ho capito</button>`, () => dlg.close());
 }
 if (!window.claude) {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
   if (suApp) navigator.storage?.persist?.();
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'oggi' && ST.cfg?.partenza) { if (dlg.open) dlg.close(); vai('oggi'); } });
 }

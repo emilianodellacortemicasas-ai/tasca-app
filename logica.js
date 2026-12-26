@@ -310,5 +310,23 @@
     return { tono: 'neutro', t: m.spesiOggi ? 'Sei dentro la quota di oggi' : 'Oggi si parte puliti', x: `Hai ${euro(m.resta)} per ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}, fino al ${giorno(m.fino)}.` };
   }
 
-  root.Tasca = { prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
+  /* Il premio: scatta la mattina dopo l'ultimo giorno buono che mancava, e si ripete dopo 3 e 7 giorni se non lo prendi. */
+  const alle = (d, h) => { const x = daIso(d); x.setHours(h, 0, 0, 0); return +x; };
+  function premio(st, oggi) {
+    const p = percorso(st, oggi), ultimo = st.items.filter(i => i.sf).map(i => i.d).sort().pop(), da = ultimo || st.cfg.inizio; let n = 0, giornoP = null;
+    if (p.valore <= 0) return null;
+    for (let d = da < piu(oggi, -90) ? piu(oggi, -90) : da; d <= oggi && !giornoP; d = piu(d, 1)) if (d !== ultimo && giornoBuono(st, d) && ++n >= p.serve) giornoP = piu(d, 1);
+    return giornoP && { id: da, valore: p.valore, serve: p.serve, quando: [0, 3, 7].map(x => alle(piu(giornoP, x), 10)) };
+  }
+  /* Tutto quello che serve alle notifiche, calcolato dai dati: lo usano la pagina e il servizio in sottofondo */
+  function avvisi(st, ora = Date.now()) {
+    const o = iso(new Date(ora)), m = quadro(st, o), g = messaggio(st, o), pr = premio(st, o);
+    const voglie = st.items.filter(i => i.t === 'voglia' && i.s === 'attesa').map(i => ({ id: i.id, n: i.n, c: i.c ? euro(i.c) : '', fino: i.fino }));
+    const riga = m.spesiOggi ? `Oggi hai speso ${euro(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${euro(m.oggiResta)}.` : `Sei oltre di ${euro(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.';
+    return { segnato: st.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero')), sera: { t: g.t, x: riga }, voglie,
+      premio: pr && { ...pr, t: `${pr.serve} giorni nel budget: puoi premiarti`, x: `Hai ${euro(pr.valore)} per uno sfizio, senza sensi di colpa.${st.cfg.obiettivo ? ` Il tuo obiettivo resta al sicuro: ${st.cfg.obiettivo}.` : ''}` },
+      quando: [...voglie.map(v => v.fino), ...(pr ? pr.quando : [])].filter(x => x > ora).sort((a, b) => a - b) };
+  }
+
+  root.Tasca = { premio, avvisi, prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
