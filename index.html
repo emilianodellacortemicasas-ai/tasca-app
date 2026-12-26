@@ -296,7 +296,7 @@ function disegna() {
     $('vista').innerHTML = '<section class="coach"><h2>Un minuto e ci siamo</h2><p class="soft">I tuoi fondi e le spese già scritte restano.</p><button class="p" style="margin-top:14px" data-a="inizia">Aggiorna i miei conti</button></section>'; return;
   }
   const m = T.quadro(ST, o);
-  $('hero').innerHTML = `<p class="lab">${ST.cfg.nome ? esc(ST.cfg.nome) + ', oggi' : 'Oggi'} puoi spendere</p><p class="big">${E(Math.max(0, m.oggiResta), m.oggiResta >= 10000 ? 0 : undefined)}</p><p class="sub">${m.scoperto > 0 ? `Quello che hai serve tutto per gli impegni fino al ${T.giorno(m.fino)}: mancano ancora ${E(m.scoperto)}.` : `${m.spesiOggi ? 'Oggi hai già speso ' + E(m.spesiOggi) + '. ' : ''}Hai ${E(m.libero)} liberi, da far bastare fino al ${T.giorno(m.fino)}: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Spese previste e fondi sono già tolti.`}</p><div class="row wrap" style="margin-top:12px"><button data-a="periodo">Fino al ${T.giorno(m.fino)}: cambia</button><button data-a="spiega">Come ci arrivo?</button></div>${at.length ? `<div class="shelf">${at.map((f, i) => `<button data-a="vai" data-v="fondi">${esc(f.nome)}<br>${E(T.saldoFondo(ST, f), 0)}${barattolo(f, 'h' + i)}</button>`).join('')}</div>` : '<div style="height:22px"></div>'}`;
+  $('hero').innerHTML = `<p class="lab">${ST.cfg.nome ? esc(ST.cfg.nome) + ', oggi' : 'Oggi'} puoi spendere</p><p class="big">${E(Math.max(0, m.oggiResta), m.oggiResta >= 10000 ? 0 : undefined)}</p><p class="sub">${m.scoperto > 0 ? `Quello che hai serve tutto per gli impegni fino al ${T.giorno(m.fino)}: mancano ancora ${E(m.scoperto)}.` : `${m.spesiOggi ? 'Oggi hai già speso ' + E(m.spesiOggi) + '. ' : ''}Hai ${E(m.libero)} liberi, da far bastare fino al ${T.giorno(m.fino)}: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Spese previste e fondi sono già tolti.`}</p><div class="row wrap" style="margin-top:12px"><button data-a="periodo">Fino al ${T.giorno(m.fino)}: cambia</button><button data-a="spiega">Come ci arrivo?</button><button data-a="saldo">Saldo ${E(m.cassa)}: modifica</button></div>${at.length ? `<div class="shelf">${at.map((f, i) => `<button data-a="vai" data-v="fondi">${esc(f.nome)}<br>${E(T.saldoFondo(ST, f), 0)}${barattolo(f, 'h' + i)}</button>`).join('')}</div>` : '<div style="height:22px"></div>'}`;
   $('vista').innerHTML = ({ oggi: vOggi, mese: vMese, archivio: vArchivio, fondi: vFondi, voglie: vVoglie })[vista](o, m);
   aggiornaAvvisi();
 }
@@ -352,7 +352,7 @@ function vArchivio(o) {
   const giorni = []; for (const i of l) { const g = giorni[giorni.length - 1]; g?.d === i.d ? g.l.push(i) : giorni.push({ d: i.d, l: [i] }); }
   const ore = i => i.at && T.iso(new Date(i.at)) === i.d ? new Date(i.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + ' · ' : '';
   const detto = i => i.det && T.norm(i.det) !== T.norm(i.n) ? `<q>${esc(i.det)}</q>` : '';
-  const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'voglia' ? `<div class="kv"><span>${esc(i.n || 'Voglia')}<br><small class="soft">Voglia lasciata andare</small></span><b style="color:var(--sea)">${i.c ? E(i.c) : ''}</b></div>` : i.t === 'rettf' ? `<div class="kv"><span>${esc(nf(i))} corretto</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>` : i.t === 'rett' ? `<div class="kv"><span>Correzione del saldo</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
+  const riga = i => i.t === 'spesa' ? rigaSpesa(i, false, ore(i), detto(i)) : i.t === 'zero' ? '<p class="soft" style="padding:11px 0">Giornata a zero spese</p>' : i.t === 'voglia' ? `<div class="kv"><span>${esc(i.n || 'Voglia')}<br><small class="soft">Voglia lasciata andare</small></span><b style="color:var(--sea)">${i.c ? E(i.c) : ''}</b></div>` : i.t === 'rettf' ? `<div class="kv"><span>${esc(nf(i))} corretto</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>` : i.t === 'rett' ? `<div class="kv"><span>Saldo allineato</span><b>${i.c > 0 ? '+' : '−'}${E(Math.abs(i.c))}</b></div>`
     : `<button class="sp" data-a="${i.t === 'fondo' ? 'modFo' : 'modE'}" data-id="${esc(i.id)}"><span class="g">${i.t === 'fondo' ? (i.c < 0 ? 'Preso da ' : 'Messo in ') + esc(nf(i)) : esc(i.n || 'Entrata')}<small>${ore(i)}${i.t === 'fondo' ? 'Fondo' : 'Entrata'}</small>${detto(i)}</span><b style="${i.t === 'entrata' ? 'color:var(--sea)' : ''}">${i.t === 'entrata' ? '+' : ''}${E(Math.abs(i.c))}</b></button>`;
   const data = d => { const x = T.daIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== o.slice(0, 4) ? { year: 'numeric' } : {}) }); return (d === o ? 'Oggi, ' : d === T.piu(o, -1) ? 'Ieri, ' : '') + x; };
   return `<section style="border:0"><div class="row"><h2 class="g">Archivio</h2><button data-a="filtra">Cerca</button></div>${cercando || !ym ? '' : `<div class="row" style="margin-top:14px"><button data-a="am" data-n="-1" aria-label="Mese precedente" ${ym <= primo ? 'disabled style="opacity:.3"' : ''}>‹</button><h3 class="g" style="text-align:center">${esc(nomeMese(ym))}</h3><button data-a="am" data-n="1" aria-label="Mese successivo" ${ym >= om ? 'disabled style="opacity:.3"' : ''}>›</button></div>${riepilogo(ym, o)}`}${filtro ? `<p style="margin-top:10px">${esc(filtro)}: <b>${E(T.somma(l.filter(i => i.t === 'spesa')))}</b> in ${l.filter(i => i.t === 'spesa').length} spese <button class="t" data-a="togliF">Mostra tutto</button></p>` : '<p class="soft" style="margin-top:16px">Giorno per giorno. Tocca una voce per correggerla.</p>'}
@@ -478,7 +478,7 @@ function spiega() {
   <p>${m.libero > 0 ? `Devono bastarti fino al ${T.giorno(m.fino)} compreso: ${m.giorniMancanti} ${m.giorniMancanti === 1 ? 'giorno' : 'giorni'}. Divisi in parti uguali fanno <b>${E(m.quotaOggi)} per oggi</b>${m.spesiOggi ? `, e ne hai già usati ${E(m.spesiOggi)}` : ''}. Se oggi spendi meno, da domani ne hai di più.` : 'Finché non entra altro, ogni euro speso in più lo togli a questi impegni.'}</p>${rinvio(m)}${rinvioPoi(m)}
   <button class="p" data-x="no">Ho capito</button><button data-x="per">Cambia la data</button><button data-x="saldo">Il mio saldo vero è diverso</button>`, x => {
     if (x === 'no') return dlg.close(); if (x === 'per') return periodo(); if (x === 'scad') return voceFissa();
-    chiediImporto('Correggi il saldo', 'Scrivi quanti soldi hai adesso, conto più contanti, senza i fondi. Allineo i conti senza cancellare le spese.', { c: Math.max(0, m.cassa) }, async v => { const d = v - T.quadro(ST, oggi()).cassa; if (d && !await aggiungi({ t: 'rett', c: d, d: oggi(), n: 'Correzione saldo' })) return false; });
+    saldo();
   });
 }
 /* Le cifre di un mese: spese previste e quanto si vorrebbe mettere in ogni fondo */
@@ -503,6 +503,20 @@ function previste() {
     if (x === 'no') return dlg.close(); if (x !== 'ok') return; const v = leggiC('pv');
     if (await salva('config', { ...c, partenza: { ...c.partenza, gia: T.giaPagate(c) }, previste: { ...c.previste, [m]: v }, ...($('pvs').checked ? { fisse: v } : {}) })) dlg.close();
   });
+}
+/* Allinea i conti al saldo vero: resta scritto in archivio */
+const leggiSegno = i => (/^\s*[-−]/.test($(i).value) ? -1 : 1) * leggiC(i);
+function saldo() {
+  const m = T.quadro(ST, oggi());
+  apri(`<h2 id="dt">Il tuo saldo vero</h2><p class="soft">Guarda l'app della banca e scrivi quanto hai adesso. Se hai contanti aggiungili. I soldi dei fondi non contarli.</p><label for="sv">Adesso ho €<input id="sv" inputmode="text" autocomplete="off" value="${inE(m.cassa)}"></label><p class="av" style="margin:0;background:var(--pan)" id="sd"></p><button class="p" data-x="ok">Allinea al saldo vero</button><button data-x="spesa" id="ss" hidden>È una spesa che ho dimenticato</button><button data-x="entr" id="se" hidden>È un'entrata che ho dimenticato</button><button data-x="no">Annulla</button>`, async x => {
+    if (x === 'no') return dlg.close(); if (!$('sv').value.trim()) return errore('Scrivi quanto hai adesso.');
+    const v = leggiSegno('sv'), d = v - m.cassa;
+    if (x === 'spesa' || x === 'entr') return chiediImporto(x === 'spesa' ? 'Spesa dimenticata' : 'Entrata dimenticata', 'La segno, così la ritrovi in archivio e il saldo torna.', { c: Math.abs(d), n: '', data: oggi() }, async (c, n, g) => { dlg.close(); registra([x === 'spesa' ? { t: 'spesa', c, n: n || 'Spesa dimenticata', k: T.categoria(n) || 'altro', d: g } : { t: 'entrata', c, n: n || 'Entrata dimenticata', d: g }]); });
+    if (d && !await aggiungi({ t: 'rett', c: d, d: oggi(), n: 'Saldo allineato' })) return;
+    dlg.close(); const q = T.quadro(ST, oggi()); avvisa(d ? `Saldo allineato a ${E(v)}. ${q.scoperto > 0 ? `Per gli impegni mancano ${E(q.scoperto)}.` : `Soldi liberi adesso: ${E(q.libero)}, fino al ${T.giorno(q.fino)}.`}` : 'Il saldo era già giusto.');
+  });
+  const agg = () => { const v = $('sv').value.trim() ? leggiSegno('sv') : m.cassa, d = v - m.cassa; $('sd').innerHTML = d ? `In Tasca risultano ${E(m.cassa)}: differenza di <b>${d > 0 ? '+' : '−'}${E(Math.abs(d))}</b>.` : `In Tasca risultano ${E(m.cassa)}.`; $('ss').hidden = d >= 0; $('se').hidden = d <= 0; };
+  $('sv').oninput = agg; agg(); $('sv').select();
 }
 function voceFissa(v) {
   apri(`<h2 id="dt">${v ? 'Modifica voce fissa' : 'Nuova scadenza'}</h2><label for="fn">Cosa<input id="fn" maxlength="60" value="${esc(v?.n || '')}" placeholder="Es. Netflix"></label><div class="due">${campo('fc', 'Quanto al mese €', inE(v?.c))}<label for="fg">Giorno del mese<select id="fg">${Array.from({ length: 31 }, (_, i) => `<option ${i + 1 === (v?.g || +oggi().slice(8)) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
@@ -655,10 +669,12 @@ async function registra(azioni, risposta, detto = '', delMese = false) {
   ultimo = [...ids, ...extra];
   const righe = azioni.map((a, j) => ({ ...(trova(ids[j]) || { ...a, id: ids[j], at: Date.now() }), nuova: a.nuova, dubbio: a.dubbio }));
   const o = oggi(), m = T.quadro(ST, o), sp = righe.some(r => r.t === 'spesa'), entr = righe.some(r => r.t === 'entrata'), cop = prima.scoperto - m.scoperto;
-  if (!entr && righe.some(r => r.t === 'fondo')) risposta = [risposta, m.libero >= 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
+  if (!entr && righe.some(r => r.t === 'fondo' || r.t === 'rett')) risposta = [risposta, m.libero >= 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
   if (entr) risposta = [risposta, cop > 0 ? `${E(cop)} vanno a coprire gli impegni.${m.scoperto > 0 ? ` Ne mancano ancora ${E(m.scoperto)}.` : ' Ora sono tutti coperti.'}` : '', m.libero > 0 ? `Soldi liberi adesso: ${E(m.libero)}, fino al ${T.giorno(m.fino)}.` : ''].filter(Boolean).join(' ');
   mostra(righe.map(r => {
     if (r.t === 'entrata') return `<div class="riga"><b>+${E(r.c)}</b> · ${esc(r.n)}</div>`;
+    if (r.t === 'rett') return `<div class="riga">Saldo allineato a <b>${E(m.cassa)}</b><br><small>${r.c > 0 ? '+' : '−'}${E(Math.abs(r.c))} rispetto a prima</small></div>`;
+    if (r.t === 'rettf') return `<div class="riga">${esc(nomeF(r.f))} aggiornato: <b>${E(T.saldoFondo(ST, ST.cfg.fondi.find(f => f.id === r.f)))}</b><br><small>${r.c > 0 ? '+' : '−'}${E(Math.abs(r.c))} rispetto a prima. I soldi liberi non cambiano.</small></div>`;
     if (r.t === 'fondo') return `<div class="riga"><b>${E(Math.abs(r.c))}</b> ${r.c < 0 ? 'tolti da' : 'messi in'} ${esc(nomeF(r.f))}<br><small>Nel barattolo adesso: ${E(T.saldoFondo(ST, ST.cfg.fondi.find(f => f.id === r.f)))}</small></div>`;
     const e = T.evitabile(ST, r); return `<div class="riga"><div class="row"><span class="g"><b>${E(r.c)}</b> · ${esc(r.n)}<br><small>${esc(T.catById[r.k].nome)}${r.d !== o ? ', ' + quando(r.d).toLowerCase() : ''}</small></span><button data-a="mod" data-id="${esc(r.id)}">Cambia</button></div>${e.si ? `<small><b>Evitabile.</b> ${esc(e.perche)}</small>` : r.nuova ? '<small>Tolta dalle spese previste. Me la ricordo anche per i prossimi mesi.</small>' : T.fissa(r) ? '<small>Tolta dalle spese previste del mese.</small>' : r.d < ST.cfg.partenza.d ? '<small>È di prima della partenza: la vedi nel mese, ma il saldo la comprendeva già.</small>' : e.perche ? `<small>${esc(e.perche)}</small>` : ''}${r.dubbio ? `<div class="scelta"><small><b>Che spesa è?</b></small><div class="chips" style="margin-top:6px">${T.CATEGORIE.filter(c => c.id !== 'altro').map(c => `<button data-a="cat" data-id="${esc(r.id)}" data-k="${c.id}">${esc(c.nome)}</button>`).join('')}</div></div>` : ''}</div>`;
   }).join('') + (risposta ? `<p style="margin-top:10px">${esc(risposta)}</p>` : '') + `<div class="row wrap" style="margin-top:10px"><span class="g">${sp ? (m.scoperto > 0 ? `Mancano <b>${E(m.scoperto)}</b> per gli impegni.` : m.oggiResta >= 0 ? `Oggi ti restano <b>${E(m.oggiResta)}</b>.` : `Oggi sei oltre di <b>${E(-m.oggiResta)}</b>.`) : 'Segnato.'}</span><button data-a="annulla">Annulla</button></div>`);
@@ -685,6 +701,10 @@ async function capisci(frase) {
   if (r.sicuro || (!chiedi && r.azioni.some(a => a.f))) {
     pulisci(); const spenti = [...new Set(r.azioni.filter(a => a.f).map(a => a.f))].filter(id => !ST.cfg.fondi.find(f => f.id === id)?.on);
     if (spenti.length && !await salva('config', { ...ST.cfg, fondi: ST.cfg.fondi.map(f => spenti.includes(f.id) ? { ...f, on: true, mese: 0 } : f) })) return;
+    if (r.azioni.some(a => a.vero != null)) {
+      const l = r.azioni.map(({ vero, ...a }) => ({ ...a, d: o, c: vero - (a.f ? T.saldoFondo(ST, ST.cfg.fondi.find(f => f.id === a.f)) : T.quadro(ST, o).cassa), ...(a.f ? {} : { n: 'Saldo allineato' }) })).filter(a => a.c);
+      return l.length ? registra(l, '', frase) : avvisa('Era già giusto: non cambio niente.');
+    }
     const vq = r.azioni.filter(a => a.t === 'quota'), m = o.slice(0, 7);
     if (vq.length) {
       let c = ST.cfg; for (const a of vq) c = conQuota(c, m, a.f, a.c); if (!await salva('config', c)) return; const q = T.quadro(ST, o);
@@ -766,6 +786,7 @@ document.addEventListener('click', async e => {
     case 'modE': return chiediImporto('Modifica entrata', '', { c: i.c, n: i.n || '', data: i.d, del: () => togli(i.id) }, (c, n, dt) => salva(i.id, { ...senzaId(i), c, n, d: dt }));
     case 'entrata': return nuovaEntrata();
     case 'spiega': return spiega();
+    case 'saldo': return saldo();
     case 'periodo': return periodo();
     case 'dispositivi': return dispositivi();
     case 'dispno': SI.no = true; salvaSI(); return disegna();

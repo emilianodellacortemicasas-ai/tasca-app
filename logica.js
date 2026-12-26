@@ -140,17 +140,31 @@
   }
   // la dettatura scrive "PAC" in molti modi
   const fondoDi = t => /\bsos\b|\bs\.? ?o\.? ?s\b|esse o esse|emergenz/.test(t) ? 'sos' : /\b(?:pac|pack|pak|p\.a\.c)\b|piano (?:di )?accumulo|trade republic/.test(t) ? 'pac' : /vacanz|\bviaggi/.test(t) ? 'vac' : null;
+  // un pezzo di frase per ogni importo
+  function dividi(s, imp) {
+    const tagli = [0];
+    for (let i = 0; i < imp.length - 1; i++) {
+      const g = s.slice(imp[i].b, imp[i + 1].a), sep = [...g.matchAll(/[,;]|\b(?:e|ed|poi|piu|oppure|o)\b/g)].pop();
+      tagli.push(sep ? imp[i].b + sep.index + sep[0].length : /^\s*(?:sul|sui|nel|nei|di|per|in|al|a|dal|dai)\b/.test(g) ? imp[i + 1].a : imp[i].b);
+    }
+    return tagli;
+  }
+  /* "il mio saldo e 1638,89 e nel pac ci sono 11591,56": la cifra vera di adesso, non un movimento */
+  function frasiSaldi(s) {
+    if (/\b(scalat|tolt|tolg|addebit|pagat|pago|spes[oi]|incassat|entrat[aeio]|ricevut|mess[oiae]|mett|vers|pres[oi]|prend|prelev|spost|accanton|comprat|vorrei)/.test(s)) return null;
+    const conto = /\bsaldo\b|\b(?:sul|nel) (?:mio )?conto\b/, c_e = /\b(?:ci sono|c'e|ce|ho|abbiamo|e|risulta(?:no)?|vale|sta(?:nno)?|aggiorn\w*|corregg\w*|allinea\w*|adesso|ora)\b/;
+    if (!c_e.test(s) || !(conto.test(s) || fondoDi(s))) return null;
+    const imp = trovaImporti(s, true); if (!imp.length) return null;
+    const tagli = dividi(s, imp), azioni = imp.map((x, i) => { const t = s.slice(tagli[i], tagli[i + 1]), f = fondoDi(t); return f ? { t: 'rettf', f, vero: x.c } : conto.test(t) ? { t: 'rett', vero: x.c } : null; });
+    return azioni.every(Boolean) ? { sicuro: true, azioni } : null;
+  }
   /* "ho incassato 2000 euro, metto 1000 sul pac, 100 sui viaggi e 10 sull'sos": divide la frase, un pezzo per importo */
   function frasiFondi(s, d) {
     if (!fondoDi(s)) return null;
     const mette = /\b(mess[oiae]|versat[oi]|mett\w*|vers[ao]|versare|accanton\w*|spost\w*|risparmiat[oi]|aggiung\w*)\b/.test(s), toglie = /\b(tolt[oi]|tolgo|prelev\w*|pres[oi]|prendo|ritirat\w*)\b[^,]*\b(?:dal|dai|dalle|dall)\b/.test(s), sul = /\b(?:sul|sui|sulle|sull|nel|nei) ?'? ?(?:fondo |piano |mio )?(?:pac|pack|pak|sos|viaggi|vacanz)/.test(s);
     if (!mette && !toglie && !sul) return null;
     const imp = trovaImporti(s, true); if (!imp.length) return null;
-    const tagli = [0];
-    for (let i = 0; i < imp.length - 1; i++) {
-      const g = s.slice(imp[i].b, imp[i + 1].a), sep = [...g.matchAll(/[,;]|\b(?:e|ed|poi|piu|oppure|o)\b/g)].pop();
-      tagli.push(sep ? imp[i].b + sep.index + sep[0].length : /^\s*(?:sul|sui|nel|nei|di|per|in|al|a|dal|dai)\b/.test(g) ? imp[i + 1].a : imp[i].b);
-    }
+    const tagli = dividi(s, imp);
     const desidero = /\b(vorrei|vorremmo|mi piacerebbe)\b/.test(s), azioni = imp.map((x, i) => {
       const pezzo = s.slice(tagli[i], tagli[i + 1]), t = s.slice(tagli[i], x.a) + ' ' + s.slice(x.b, tagli[i + 1]), f = fondoDi(pezzo);
       if (f && !(f === 'vac' && categoria(t) && !/fondo/.test(t))) return desidero ? { t: 'quota', f, c: x.c } : { t: 'fondo', f, c: /\b(?:tolt|tolgo|prelev|pres[oi]|prendo|ritirat)/.test(toglie ? s : t) && /\b(?:dal|dai|dalle|dall)\b/.test(t) ? -x.c : x.c, d, n: '' };
@@ -178,7 +192,7 @@
       return { sicuro: true, voglia: { n: nota(dopo.replace(/(?:€\s*)?\d[\d.,]*\s*(?:€|euro)?/g, ' ').replace(/\s+(da|a|per)\s*$/, '').replace(/\s+/g, ' ')), c: imp[0] ? imp[0].c : 0 }, azioni: [] };
     }
     if (domanda) return { sicuro: false, azioni: [], domanda };
-    const d = dataDa(s, oggi), fr = frasiFondi(s, d); if (fr) return fr;
+    const d = dataDa(s, oggi), fr = frasiSaldi(s) || frasiFondi(s, d); if (fr) return fr;
     if (!imp.length) return { sicuro: false, azioni: [], domanda };
     if (ENTRATA.test(s) && imp.length === 1) return { sicuro: true, azioni: [entrataDa(s, imp[0].c, d)] };
     // a chi appartiene il testo: prima dell'importo ("colazione 3 euro") o dopo ("3 euro di colazione")
