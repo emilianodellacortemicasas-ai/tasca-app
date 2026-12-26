@@ -1,5 +1,5 @@
 /* Prima la rete, così gli aggiornamenti arrivano subito; senza rete, l'ultima copia salvata. */
-const N = 'tasca-3', F = ['./', 'index.html', 'logica.js', 'manifest.webmanifest', 'icona-192.png'];
+const N = 'tasca-4', F = ['./', 'index.html', 'logica.js', 'manifest.webmanifest', 'icona-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(N).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('tasca-') && x !== N).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
