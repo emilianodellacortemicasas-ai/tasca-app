@@ -679,7 +679,11 @@ const nomeF = id => ST.cfg.fondi.find(f => f.id === id)?.nome || 'Fondo';
 /* Fissa la cifra del mese di un solo fondo, senza toccare il mese prima */
 const conQuota = (c, m, id, v) => { const p = T.piuMesi(m, -1); return { ...c, fondi: c.fondi.map(f => f.id === id ? { ...f, mese: v } : f), partenza: { ...c.partenza, ...(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti ? { fondiFatti: false } : {}) }, quote: { ...c.quote, ...(c.quote?.[p] ? {} : { [p]: Object.fromEntries(c.fondi.map(f => [f.id, f.mese || 0])) }), [m]: { ...(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti ? Object.fromEntries(c.fondi.map(f => [f.id, 0])) : {}), ...c.quote?.[m] && !(m === c.partenza.d.slice(0, 7) && c.partenza.fondiFatti) ? c.quote[m] : {}, [id]: v } } }; };
 let ultimePrima = [];
-async function registra(azioni, risposta, detto = '', delMese = false) {
+let inSospeso = null;
+async function registra(azioni, risposta, detto = '', delMese = false, certa = false) {
+  // una "spesa" detta a voce piu grande di tutto il saldo e quasi sempre un malinteso: prima chiedo
+  const strana = detto && !certa && azioni.find(a => a.t === 'spesa' && !a.gia && a.c > 20000 && a.c > T.quadro(ST, oggi()).cassa);
+  if (strana) { inSospeso = [azioni, risposta, detto, delMese, true]; return mostra(`<div class="riga"><b>Hai davvero speso ${E(strana.c)}?</b><br><small>È più di quello che hai sul conto. Non ho segnato niente.</small></div><div class="row wrap" style="margin-top:10px"><button data-a="siSpesa">Sì, è una spesa</button><button data-a="chiudi">No, lascia stare</button></div>`); }
   const ids = [], extra = []; ultimo = []; ultimePrima = []; const prima = T.quadro(ST, oggi());
   for (const a of azioni) {
     const { dubbio, ric, ...r } = a; if (detto) r.det = detto.trim().slice(0, 160);
@@ -761,6 +765,7 @@ async function capisci(frase) {
   }
   if (!chiedi) {
     if (r.azioni.length && !r.domanda && r.azioni.every(a => a.t === 'spesa')) { pulisci(); return registra(r.azioni, '', frase); }
+    if (r.cifra) return avvisa('Non ho segnato niente. Se vuoi aggiornare una cifra, dimmi per esempio: «il mio saldo è 1500», «nel PAC ci sono 3000» o «nel fondo SOS ci sono 500».');
     return avvisa('Non ho capito. Prova così: «benzina 30 euro», «ho incassato 2000 euro» oppure «metto 100 sul PAC».');
   }
   occupato = true; avvisa('Ci penso…');
@@ -842,6 +847,7 @@ document.addEventListener('click', async e => {
     case 'togliF': AR = { q: '', k: '', ym: null }; arMax = 60; return disegna();
     case 'altri': arMax += 60; return disegna();
     case 'modFo': return modMovimento(i);
+    case 'siSpesa': { const x = inSospeso; inSospeso = null; return x && registra(...x); }
     case 'gia': if (await salva(i.id, { ...senzaId(i), gia: true })) avvisa(`${i.n}, ${E(i.c)}: resta in archivio. Sul conto hai ${E(T.quadro(ST, oggi()).cassa)}.`); return;
     case 'modR': return modificaCifra(i);
     case 'modV': return modificaVoglia(i);
