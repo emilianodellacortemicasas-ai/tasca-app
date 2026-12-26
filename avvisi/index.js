@@ -1,6 +1,9 @@
 /* Tasca: la sveglia delle notifiche.
    Qui arrivano solo l'indirizzo tecnico del telefono e gli orari. Mai nomi, spese o importi:
-   il testo della notifica lo scrive il telefono con i dati che ha già. */
+   il testo della notifica lo scrive il telefono con i dati che ha già.
+
+   Sincronizzazione: ogni dispositivo deposita una copia CIFRATA nel suo posto (6 per persona).
+   La chiave è nel codice personale, che non arriva mai qui: questi dati nessuno può leggerli. */
 const SITO = 'https://emilianodellacortemicasas-ai.github.io';
 const PUSH = /^https:\/\/(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)\//;
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -64,8 +67,20 @@ export default {
     try {
       if (via === '/chiave') return dai({ chiave: (await prendiChiavi(kv)).pub });
       if (req.method !== 'POST') return dai({ servizio: 'Tasca avvisi' });
+      if (via === '/sinc/scrivi') {                     // prima riga: id posto versione; poi il contenuto cifrato
+        const x = await req.text(), n = x.indexOf('\n'), m = x.slice(0, n).match(/^([0-9a-f]{32}) ([0-5]) (\d{13})$/);
+        if (!m || x.length > 1500000 || !/^[A-Za-z0-9+/=]+$/.test(x.slice(n + 1))) return dai({ errore: 'richiesta non valida' }, 400);
+        await kv.put(`s:${m[1]}:${m[2]}`, x.slice(n + 1), { metadata: { v: +m[3] }, expirationTtl: 400 * 86400 }); return dai({ ok: true });
+      }
       const x = await req.text(); if (x.length > 6000) return dai({ errore: 'troppo lungo' }, 413);
       let b; try { b = JSON.parse(x); } catch { return dai({ errore: 'richiesta non valida' }, 400); }
+      if (via === '/sinc/leggi' || via === '/sinc/via') {
+        if (!/^[0-9a-f]{32}$/.test(b?.id)) return dai({ errore: 'richiesta non valida' }, 400);
+        const posti = [0, 1, 2, 3, 4, 5];
+        if (via === '/sinc/via') { await Promise.all(posti.map(p => kv.delete(`s:${b.id}:${p}`))); return dai({ ok: true }); }
+        const l = await Promise.all(posti.map(p => kv.getWithMetadata(`s:${b.id}:${p}`, { cacheTtl: 30 })));
+        return dai({ posti: l.map((z, p) => z.value == null ? null : { p, v: z.metadata?.v || 0, ...(b.ho?.[p] === z.metadata?.v ? {} : { c: z.value }) }).filter(Boolean) });
+      }
       const e = b?.endpoint; if (typeof e !== 'string' || e.length > 1500 || !(PUSH.test(e) || (env.FINTO && e.startsWith(env.FINTO)))) return dai({ errore: 'indirizzo non valido' }, 400);
       if (via === '/stato') {
         const ora = Number.isInteger(b.ora) && b.ora >= 0 && b.ora < 1440 ? b.ora : null; let tz = 'Europe/Rome'; try { if (typeof b.tz === 'string') { new Intl.DateTimeFormat('it', { timeZone: b.tz }); tz = b.tz; } } catch { }
