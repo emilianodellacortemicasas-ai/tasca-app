@@ -177,6 +177,9 @@
   // Rientra nel totale previsto del mese? Lo decide la persona (p), altrimenti casa, abbonamenti e voci che si ripetono.
   const fissa = i => i.t === 'spesa' && (i.p ?? (!!i.r || i.k === 'casa' || i.k === 'abbonamenti'));
   const prevista = (cfg, m) => cfg.previste?.[m] ?? cfg.fisse ?? 0;
+  // Quanto la persona vorrebbe mettere nel fondo in quel mese. Finché non lo aggiorna vale l'ultima cifra scritta.
+  const quotaMese = (cfg, f, m) => cfg.quote?.[m]?.[f.id] ?? f.mese ?? 0;
+  const daAggiornare = (cfg, m) => m !== cfg.partenza.d.slice(0, 7) && (cfg.previste?.[m] == null || (fondiAttivi(cfg).length > 0 && !cfg.quote?.[m]));
   const giaPagate = cfg => cfg.partenza.gia ?? Math.max(0, (cfg.fisse || 0) - cfg.partenza.fisse);   // prima di iniziare a usare Tasca
   const viva = i => i.t === 'spesa' && !fissa(i);                          // spesa di tutti i giorni
   const SEGNO = { entrata: 1, spesa: -1, fondo: -1, rett: 1 };
@@ -227,10 +230,10 @@
       const pezzo = Math.round(senzaNome * (m === ym ? parte : H >= fineM(m) ? 1 : 0)); serveFisse += pezzo; if (m === ym) dopoFisse += senzaNome - pezzo; else if (senzaNome > pezzo) poi = { m, c: senzaNome - pezzo };
     }
     const impegni = [{ id: 'fisse', nome: 'Spese previste', serve: serveFisse, fatto: somma(mio.filter(fissa)), dopo: dopoFisse }];
-    const pm = piuMesi(ym, -1), quotaDi = (f, m) => m < mIni || (m === mIni && P.fondiFatti) ? 0 : f.mese || 0;
+    const pm = piuMesi(ym, -1), quotaDi = (f, m) => m < mIni || (m === mIni && P.fondiFatti) ? 0 : quotaMese(cfg, f, m);
     for (const f of fondiAttivi(cfg)) {
       const suoi = l => l.filter(i => i.t === 'fondo' && i.f === f.id), q = quotaDi(f, ym), ora = Math.round(q * parte), versato = somma(suoi(mio));
-      const arretrato = Math.max(0, quotaDi(f, pm) - somma(suoi(di(pm)).filter(i => i.c > 0)));   // quota del mese scorso mai versata
+      const arretrato = cfg.quote?.[ym] ? 0 : Math.max(0, quotaDi(f, pm) - somma(suoi(di(pm)).filter(i => i.c > 0)));   // non versato il mese scorso: conta finché non scrivi le cifre nuove
       let futuri = 0; for (let m = piuMesi(ym, 1); fineM(m) <= H; m = piuMesi(m, 1)) futuri += quotaDi(f, m);
       const serve = Math.min(ora + arretrato, Math.max(0, ora + arretrato - versato)) + futuri;
       impegni.push({ id: f.id, nome: f.nome, serve, fatto: Math.max(0, versato), dopo: Math.max(0, Math.min(q - ora, q + arretrato - Math.max(0, versato) - (serve - futuri))), arretrato: Math.min(arretrato, serve) });
@@ -326,11 +329,11 @@
   function avvisi(st, ora = Date.now()) {
     const o = iso(new Date(ora)), m = quadro(st, o), g = messaggio(st, o), pr = premio(st, o);
     const voglie = st.items.filter(i => i.t === 'voglia' && i.s === 'attesa').map(i => ({ id: i.id, n: i.n, c: i.c ? euro(i.c) : '', fino: i.fino }));
-    const riga = m.spesiOggi ? `Oggi hai speso ${euro(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${euro(m.oggiResta)}.` : `Sei oltre di ${euro(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.';
-    return { segnato: st.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero')), sera: { t: g.t, x: riga }, voglie,
+    const riga = m.spesiOggi ? `Oggi hai speso ${euro(m.spesiOggi)}. ` + (m.oggiResta >= 0 ? `Sei nel budget, avanzano ${euro(m.oggiResta)}.` : `Sei oltre di ${euro(-m.oggiResta)}: bollette e fondi vengono comunque prima.`) : 'Oggi nessuna spesa di tutti i giorni.', nuovo = daAggiornare(st.cfg, o.slice(0, 7)) ? ' È un mese nuovo: aggiorna spese previste e fondi.' : '';
+    return { segnato: st.items.some(i => i.d === o && (i.t === 'spesa' || i.t === 'zero')), sera: { t: g.t, x: riga + nuovo }, voglie,
       premio: pr && { ...pr, t: `${pr.serve} giorni nel budget: puoi premiarti`, x: `Hai ${euro(pr.valore)} per uno sfizio, senza sensi di colpa.${st.cfg.obiettivo ? ` Il tuo obiettivo resta al sicuro: ${st.cfg.obiettivo}.` : ''}` },
       quando: [...voglie.map(v => v.fino), ...(pr ? pr.quando : [])].filter(x => x > ora).sort((a, b) => a - b) };
   }
 
-  root.Tasca = { premio, avvisi, prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
+  root.Tasca = { quotaMese, daAggiornare, premio, avvisi, prevista, giaPagate, finoA, dateIncasso, incassoAtteso, giorno, dista, fineM, CATEGORIE, catById, LIVELLI, UMORI, tolleranze, iso, daIso, piu, piuMesi, lunedi, giorniMese, interpreta, categoria, inCent, mese, stato, quadro, viva, fissa, trovaFissa, norm, evitabile, saldoFondo, percorso, settimana, rinunce, messaggio, euro, somma, fondiAttivi, giornoBuono };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
